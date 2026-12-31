@@ -193,83 +193,86 @@
     //            Short = Block 1 for 2 rounds (sets capped at 2), Medium = + Block 2, Long = everything.
     //   optional: block is optional (marked in UI + audit). ext: Day 1 extension block.
     //   slot   : { id, sets, reps, rest (s), gym:{name,mode}, home:{name,mode}, m:{d:[direct muscles], i:{muscle:weight}} }
+    //            + optional: warm:true (1 uncounted warm-up set first), myo:N (set 1 = activation, N myo mini-sets; counts 1 + 0.5 x N).
     //   mode   : 'w' = weighted (kg + reps), 'bw' = bodyweight-first (reps primary, optional load / band).
     //   minPerSet/overhead drive the minutes shown on the Length buttons (computed, not hard-coded).
-    //   Rest times are starting assumptions; edit freely.
+    //   Rest times are user-confirmed (Draft 4). IDs are unique; the badge letter is derived from position.
     // =====================================================================
     const W = name => ({ name, mode: 'w' });
     const B = name => ({ name, mode: 'bw' });
     const ROUTINE = {
-      version: 1,
+      version: 2,
       days: [
         {
           id: 'day1', title: 'Day 1', name: 'Big gym day', minPerSet: 1.4, overhead: 3, optionalDay: false,
           blocks: [
             { id: 'B1', label: 'Block 1 · Superset', tier: 'short', slots: [
-              { id: 'D1B1a', sets: 3, reps: '6–10', rest: 90, gym: W('Incline DB press'), home: B('Feet-elevated push-up'), m: { d: ['chest'], i: { triceps: 0.5 } } },
+              { id: 'D1B1a', sets: 3, reps: '6–10', rest: 45, warm: true, gym: W('Incline DB press'), home: B('Feet-elevated push-up'), m: { d: ['chest'], i: { triceps: 0.5, sidedelts: 0.3 } } },
               { id: 'D1B1b', sets: 3, reps: '6–10', rest: 90, gym: B('Neutral-grip pull-up'), home: B('Pull-up (home bar)'), m: { d: ['back'], i: { biceps: 0.5 } } }
             ] },
-            { id: 'B2', label: 'Block 2 · Tri-set', tier: 'medium', slots: [
-              { id: 'D1B2a', sets: 4, reps: '6–10', rest: 120, note: '4th set is standalone', gym: W('Leg press'), home: W('Heels-elevated goblet squat'), m: { d: ['quads'], i: {} } },
-              { id: 'D1B2b', sets: 3, reps: '10–15', rest: 45, gym: W('Calf raise on leg press'), home: B('Single-leg calf raise (step)'), m: { d: ['calves'], i: {} } },
-              { id: 'D1B2c', sets: 3, reps: '12–15', rest: 45, gym: W('Lateral raise'), home: B('Band lateral raise'), m: { d: ['sidedelts'], i: {} } }
+            { id: 'B2', label: 'Block 2 · Superset', tier: 'medium', slots: [
+              { id: 'D1B2d', sets: 2, reps: '10–15', rest: 45, gym: W('Leg extension'), home: B('Assisted sissy squat'), m: { d: ['quads'], i: {} } },
+              { id: 'D1B2c', sets: 2, reps: '12–15', rest: 45, gym: W('Lateral raise'), home: B('Band lateral raise'), m: { d: ['sidedelts'], i: {} } }
             ] },
             { id: 'B3', label: 'Block 3 · Superset', tier: 'long', slots: [
-              { id: 'D1B3a', sets: 3, reps: '8–12', rest: 60, gym: W('Seated leg curl'), home: B('Single-leg glute bridge'), m: { d: ['hamstrings'], i: {} } },
-              { id: 'D1B3b', sets: 3, reps: '10–15', rest: 60, gym: W('Overhead triceps extension'), home: W('Overhead DB extension'), m: { d: ['triceps'], i: {} } }
+              { id: 'D1B3a', sets: 2, reps: '8–12', rest: 45, gym: W('Seated leg curl'), home: B('Single-leg glute bridge'), m: { d: ['hamstrings'], i: {} } },
+              { id: 'D1B3b', sets: 2, reps: '10–15', rest: 60, gym: W('Overhead triceps extension'), home: W('Overhead DB extension'), m: { d: ['triceps'], i: {} } }
             ] },
-            { id: 'E', label: 'Extension', tier: 'long', ext: true, slots: [
-              { id: 'D1E1', sets: 3, reps: '10–15', rest: 45, gym: W('Chest fly (pec deck)'), home: B('Push-up flye on sliders (short range first)'), m: { d: ['chest'], i: {} } },
-              { id: 'D1E2', sets: 3, reps: '12–15', rest: 45, gym: W('Reverse fly (pec deck)'), home: B('Band pull-apart'), m: { d: ['reardelts'], i: {} } },
-              { id: 'D1E3', sets: 2, reps: '10–12', rest: 45, gym: W('DB decline curl'), home: W('DB curl'), m: { d: ['biceps'], i: {} } }
+            { id: 'E', label: 'Extension · Myo', tier: 'long', ext: true, slots: [
+              { id: 'D1E1', sets: 3, myo: 2, reps: '10–15', rest: 45, gym: W('Chest fly (pec deck)'), home: B('Push-up flye on sliders (short range first)'), m: { d: ['chest'], i: {} } },
+              { id: 'D1E2', sets: 2, myo: 1, reps: '12–15', rest: 45, gym: W('Reverse fly (pec deck)'), home: B('Band pull-apart'), m: { d: ['reardelts'], i: {} } }
             ] }
           ]
         },
         {
-          id: 'day2', title: 'Day 2', name: 'Small day', minPerSet: 1.9, overhead: 3, optionalDay: false,
-          blocks: [
-            { id: 'B1', label: 'Block 1 · Superset', tier: 'short', slots: [
-              { id: 'D2B1a', sets: 3, reps: '8–15', rest: 60, gym: W('Machine chest press'), home: B('Slow wide push-up'), m: { d: ['chest'], i: {} } },
-              { id: 'D2B1b', sets: 3, reps: '8–12', rest: 60, gym: W('Cable row'), home: W('One-arm DB row'), m: { d: ['back'], i: { biceps: 0.5, reardelts: 0.5 } } }
-            ] },
-            { id: 'B2', label: 'Block 2 · Superset', tier: 'medium', slots: [
-              { id: 'D2B2a', sets: 3, reps: '10–15', rest: 60, gym: W('Overhead triceps extension'), home: W('Overhead DB extension'), m: { d: ['triceps'], i: {} } },
-              { id: 'D2B2b', sets: 3, reps: '12–15', rest: 45, gym: W('Lateral raise'), home: B('Band lateral raise'), m: { d: ['sidedelts'], i: {} } }
-            ] },
-            { id: 'B3', label: 'Block 3 · Superset', tier: 'long', optional: true, slots: [
-              { id: 'D2B3a', sets: 3, reps: '12–15', rest: 45, gym: W('Rear delt fly'), home: B('Band pull-apart'), m: { d: ['reardelts'], i: {} } },
-              { id: 'D2B3b', sets: 3, reps: '10–15', rest: 45, gym: B('Leg raise'), home: B('Leg raise'), m: { d: ['abs'], i: {} } }
-            ] }
-          ]
-        },
-        {
-          id: 'day3', title: 'Day 3', name: 'Small day', minPerSet: 1.6, overhead: 3, optionalDay: false,
+          id: 'day2', title: 'Day 2', name: 'Leg & pull day', minPerSet: 1.9, overhead: 3, optionalDay: false,
           blocks: [
             { id: 'B1', label: 'Block 1 · Tri-set', tier: 'short', slots: [
-              { id: 'D3B1a', sets: 3, reps: '10–15', rest: 60, gym: W('Heels-elevated goblet squat'), home: W('Heels-elevated goblet squat'), m: { d: ['quads'], i: {} } },
-              { id: 'D3B1b', sets: 3, reps: '6–10', rest: 60, gym: B('Chin-up'), home: B('Chin-up'), m: { d: ['back'], i: { biceps: 0.5 } } },
-              { id: 'D3B1c', sets: 3, reps: '12–15', rest: 45, gym: W('Lateral raise'), home: B('Band lateral raise'), m: { d: ['sidedelts'], i: {} } }
+              { id: 'D2B1c', sets: 3, reps: '8–12', rest: 60, warm: true, gym: W('Leg press'), home: W('Heels-elevated goblet squat'), m: { d: ['quads'], i: {} } },
+              { id: 'D2B1d', sets: 2, reps: '10–15', rest: 45, gym: W('Calf raise on leg press'), home: B('Single-leg calf raise (step)'), m: { d: ['calves'], i: {} } },
+              { id: 'D2B1e', sets: 3, reps: '6–10', rest: 45, gym: B('Chin-up'), home: B('Chin-up'), m: { d: ['back'], i: { biceps: 0.5 } } }
             ] },
             { id: 'B2', label: 'Block 2 · Superset', tier: 'medium', slots: [
-              { id: 'D3B2a', sets: 3, reps: '8–12 / leg', rest: 60, reminder: 'Strap it: use wrist straps on the single-leg RDL.', gym: W('Single-leg DB RDL'), home: W('Single-leg DB RDL'), m: { d: ['hamstrings', 'glutes'], i: {} } },
-              { id: 'D3B2b', sets: 3, reps: '12–20', rest: 45, gym: B('Bicycle crunch'), home: B('Bicycle crunch'), m: { d: ['abs'], i: {} } }
+              { id: 'D2B2c', sets: 2, reps: '10–15', rest: 45, gym: W('Triceps pushdown'), home: W('Overhead DB extension'), m: { d: ['triceps'], i: {} } },
+              { id: 'D2B2d', sets: 2, reps: '10–12', rest: 45, gym: W('Cable curl'), home: W('DB curl'), m: { d: ['biceps'], i: {} } }
             ] },
-            { id: 'B3', label: 'Block 3 · Superset', tier: 'long', optional: true, slots: [
-              { id: 'D3B3a', sets: 3, reps: '10–12', rest: 45, gym: W('DB curl'), home: W('DB curl'), m: { d: ['biceps'], i: {} } },
-              { id: 'D3B3b', sets: 3, reps: '10–15', rest: 45, gym: W('Leg extension'), home: B('Assisted sissy squat'), m: { d: ['quads'], i: {} } }
+            { id: 'E', label: 'Extension · Myo', tier: 'long', ext: true, slots: [
+              { id: 'D2E1', sets: 3, myo: 2, reps: '10–15', rest: 45, gym: W('Leg curl'), home: B('Single-leg glute bridge'), m: { d: ['hamstrings'], i: {} } },
+              { id: 'D2E2', sets: 3, myo: 2, reps: '12–15', rest: 45, gym: W('Rear delt fly'), home: B('Band pull-apart'), m: { d: ['reardelts'], i: {} } }
             ] }
           ]
         },
         {
-          id: 'day4', title: 'Day 4', name: 'Optional day', minPerSet: 1.5, overhead: 3, optionalDay: true,
+          id: 'day3', title: 'Day 3', name: 'Squat & press day', minPerSet: 1.6, overhead: 3, optionalDay: false,
           blocks: [
             { id: 'B1', label: 'Block 1 · Superset', tier: 'short', slots: [
-              { id: 'D4B1a', sets: 3, reps: 'near failure', rest: 60, gym: B('Push-up'), home: B('Push-up'), m: { d: ['chest'], i: { triceps: 0.5 } } },
-              { id: 'D4B1b', sets: 3, reps: '6–10', rest: 60, gym: W('Lat pulldown'), home: B('Pull-up (home bar)'), m: { d: ['back'], i: { biceps: 0.5 } } }
+              { id: 'D3B1a', sets: 3, reps: '10–15', rest: 60, warm: true, gym: W('Heels-elevated goblet squat'), home: W('Heels-elevated goblet squat'), m: { d: ['quads'], i: {} } },
+              { id: 'D3B1d', sets: 3, reps: '8–15', rest: 60, warm: true, gym: W('Machine chest press'), home: B('Slow wide push-up'), m: { d: ['chest'], i: { triceps: 0.5, sidedelts: 0.3 } } }
             ] },
             { id: 'B2', label: 'Block 2 · Superset', tier: 'medium', slots: [
-              { id: 'D4B2a', sets: 3, reps: '10–15', rest: 45, gym: W('Calf raise on leg press'), home: B('Single-leg calf raise (step)'), m: { d: ['calves'], i: {} } },
-              { id: 'D4B2b', sets: 3, reps: '10–15', rest: 45, gym: B('Leg raise'), home: B('Leg raise'), m: { d: ['abs'], i: {} } }
+              { id: 'D3B2c', sets: 2, reps: '8–15', rest: 45, gym: B('Deficit push-up'), home: B('Deficit push-up'), m: { d: ['chest'], i: { triceps: 0.5, sidedelts: 0.3 } } },
+              { id: 'D3B2d', sets: 2, reps: '10–15', rest: 45, gym: W('DB calf raise'), home: B('Single-leg calf raise (step)'), m: { d: ['calves'], i: {} } }
+            ] },
+            { id: 'B3', label: 'Block 3 · Superset', tier: 'long', slots: [
+              { id: 'D3B3c', sets: 2, reps: '10–12', rest: 45, gym: W('DB decline curl'), home: W('DB curl'), m: { d: ['biceps'], i: {} } },
+              { id: 'D3B3d', sets: 2, reps: '12–15', rest: 45, gym: W('Lateral raise'), home: B('Band lateral raise'), m: { d: ['sidedelts'], i: {} } }
+            ] }
+          ]
+        },
+        {
+          id: 'day4', title: 'Day 4', name: 'Hinge & row day', minPerSet: 1.5, overhead: 3, optionalDay: false,
+          blocks: [
+            { id: 'B1', label: 'Block 1 · Superset', tier: 'short', slots: [
+              { id: 'D4B1c', sets: 2, reps: '6–10', rest: 60, warm: true, gym: W('Barbell RDL'), home: W('Single-leg DB RDL'), m: { d: ['hamstrings', 'glutes'], i: {} } },
+              { id: 'D4B1d', sets: 2, reps: '10–15', rest: 90, warm: true, gym: B("Captain's chair leg raise"), home: B('Leg raise'), m: { d: ['abs'], i: {} } }
+            ] },
+            { id: 'B2', label: 'Block 2 · Superset', tier: 'medium', slots: [
+              { id: 'D4B2c', sets: 2, reps: '8–12', rest: 60, gym: W('Seated cable row'), home: W('One-arm DB row'), m: { d: ['back'], i: { biceps: 0.5, reardelts: 0.5 } } },
+              { id: 'D4B2d', sets: 2, reps: '8–12', rest: 60, gym: W('Zercher row'), home: W('One-arm DB row'), m: { d: ['back'], i: { biceps: 0.5, reardelts: 0.5 } } }
+            ] },
+            { id: 'E', label: 'Block 3 · Myo', tier: 'long', ext: true, slots: [
+              { id: 'D4E1', sets: 2, myo: 1, reps: '12–15', rest: 45, gym: W('Lateral raise'), home: B('Band lateral raise'), m: { d: ['sidedelts'], i: {} } },
+              { id: 'D4E2', sets: 2, myo: 1, reps: '12–20', rest: 45, gym: B('Bicycle crunch'), home: B('Bicycle crunch'), m: { d: ['abs'], i: {} } }
             ] }
           ]
         }
@@ -280,7 +283,7 @@
       ['chest', 'Chest'], ['back', 'Back'], ['quads', 'Quads'], ['hamstrings', 'Hamstrings'], ['glutes', 'Glutes (via RDL)'],
       ['sidedelts', 'Side delts'], ['reardelts', 'Rear delts'], ['biceps', 'Biceps'], ['triceps', 'Triceps'], ['calves', 'Calves'], ['abs', 'Abs']
     ];
-    const WARMUP_ITEMS = ['Chin tucks', 'Wall angels', 'Band pull-aparts', 'Cat-cow'];
+    const WARMUP_ITEMS = ['Push-ups', 'Dead hangs', 'Wall angels', 'Neck stretches', 'Cat-cow'];
     const TIERS = ['short', 'medium', 'long'];
     const TIER_LABEL = { short: 'Short', medium: 'Medium', long: 'Long' };
     const MAX_SETS_PER_EXERCISE = 10;
@@ -307,7 +310,17 @@
       for (const d of ROUTINE.days) for (const b of d.blocks) for (const s of b.slots) if (s.id === slotId) return { day: d, block: b, slot: s };
       return null;
     }
-    function slotCode(slot) { return slot.id.replace(/^D\d/, ''); }
+    function slotCode(slot) {
+      const f = findSlot(slot.id);
+      if (!f) return slot.id;
+      return f.block.id + (f.block.ext ? '' : String.fromCharCode(97 + f.block.slots.indexOf(slot))) + (f.block.ext ? String(f.block.slots.indexOf(slot) + 1) : '');
+    }
+    // Counted sets: warm-up never counts; a myo exercise = 1 activation + 0.5 per myo mini-set.
+    function effSets(slot) { return slot.myo ? 1 + 0.5 * slot.myo : slot.sets; }
+    function effDone(slot, done) {
+      const d = Math.min(done, slot.sets);
+      return slot.myo ? (d >= 1 ? 1 + 0.5 * (d - 1) : 0) : d;
+    }
     function slotKey(slot, loc) { return slot.id + '|' + loc; }
     function otherLoc(loc) { return loc === 'gym' ? 'home' : 'gym'; }
     function locLabel(loc) { return loc === 'gym' ? 'Gym' : 'Home'; }
@@ -720,7 +733,13 @@
       'db-curl': { base: 'cable_row', ratio: 0.22, eq: 'db' },
       'leg-extension': { base: 'squat', ratio: 0.45, eq: 'machine' },
       'push-up': { base: 'bench', ratio: 1.0, bwFactor: 0.65, eq: 'bw' },
-      'lat-pulldown': { base: 'lat_pulldown', ratio: 1.0, eq: 'cable' }
+      'lat-pulldown': { base: 'lat_pulldown', ratio: 1.0, eq: 'cable' },
+      'seated-cable-row': { base: 'cable_row', ratio: 1.0, eq: 'cable' },
+      'barbell-rdl': { base: 'rdl', ratio: 0.60, eq: 'bb' },
+      'deficit-push-up': { base: 'bench', ratio: 1.0, bwFactor: 0.65, eq: 'bw' },
+      'leg-curl': { base: 'rdl', ratio: 0.50, eq: 'machine' },
+      'triceps-pushdown': { base: 'bench', ratio: 0.35, eq: 'cable' },
+      'cable-curl': { base: 'cable_row', ratio: 0.45, eq: 'cable' }
     };
     function roundToEquipment(kg, eq) {
       if (kg <= 0) return 0;
@@ -1200,7 +1219,7 @@
         const repsInput = `<input type="number" step="any" inputmode="numeric" value="${escapeHtml(s.reps)}" placeholder="${repPh}" oninput="updateSetField('${slot.id}', ${i}, 'reps', this.value)" class="set-input w-full text-base tnum bg-slate-800 border border-slate-700 rounded-lg px-2 py-1.5 text-white ${guide && !s.reps ? 'placeholder-amber-400/80 italic' : 'placeholder-slate-500'}" />`;
         rows += `
           <div class="grid grid-cols-12 gap-1.5 items-center ${isExtra ? 'border-l-2 border-sky-400 bg-sky-500/5 pl-1.5 rounded' : ''}">
-            <div class="col-span-2 text-xs font-bold text-slate-400 tnum">Set ${i + 1}</div>
+            <div class="col-span-2 text-xs font-bold ${slot.myo && !isExtra ? (i === 0 ? 'text-sky-300' : 'text-violet-300') : 'text-slate-400'} tnum">${slot.myo && !isExtra ? (i === 0 ? 'Act' : 'Myo') : 'Set ' + (i + 1)}</div>
             ${mode === 'bw'
               ? `<div class="col-span-4">${repsInput}</div><div class="col-span-3">${kgInput}</div>`
               : `<div class="col-span-4">${kgInput}</div><div class="col-span-3">${repsInput}</div>`}
@@ -1216,7 +1235,9 @@
             </div>
             <button onclick="openSubModal('${slot.id}')" class="tap-pop shrink-0 px-2.5 py-1 rounded-lg text-[11px] font-bold border ${subbed ? 'bg-amber-500/20 border-amber-500/40 text-amber-300' : 'bg-slate-800 border-slate-700 text-slate-300'}">Sub</button>
           </div>
-          <div class="text-[11px] text-slate-400 tnum">${slot.sets} × ${escapeHtml(slot.reps)} • rest ${slot.rest || 60}s${mode === 'bw' ? ' • reps first, load optional' : ''}${slot.note ? ' • ' + escapeHtml(slot.note) : ''}</div>
+          <div class="text-[11px] text-slate-400 tnum">${slot.myo ? '1 act + ' + slot.myo + ' myo' : slot.sets} × ${escapeHtml(slot.reps)} • rest ${slot.rest || 60}s${mode === 'bw' ? ' • reps first, load optional' : ''}${slot.note ? ' • ' + escapeHtml(slot.note) : ''}</div>
+          ${slot.warm ? `<div class="text-[11px] font-bold text-orange-300 bg-orange-500/10 border border-orange-500/30 rounded-lg px-2.5 py-1.5">Warm-up: 1 lighter set first (tap + Set). Not counted in totals.</div>` : ''}
+          ${slot.myo ? `<div class="text-[11px] font-bold text-violet-300 bg-violet-500/10 border border-violet-500/30 rounded-lg px-2.5 py-1.5">Myo: 1 activation set, then ${slot.myo} short rest-pause mini-set${slot.myo === 1 ? '' : 's'}.</div>` : ''}
           ${slot.reminder ? `<div class="text-[11px] font-bold text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-lg px-2.5 py-1.5">${escapeHtml(slot.reminder)}</div>` : ''}
           <div class="text-[11px] ${last ? 'text-emerald-300' : 'text-slate-500'} tnum">${escapeHtml(lastTxt)}${pb ? ' • ' + escapeHtml(pb) : ''}</div>
           <div class="space-y-1.5">${rows}</div>
@@ -1358,13 +1379,16 @@
       MUSCLES.forEach(([k]) => { direct[k] = 0; logged[k] = 0; indirect[k] = 0; });
       let total = 0, totalLogged = 0;
       auditSlots().forEach(({ slot }) => {
-        const done = Math.min(state.week.key === weekKey(new Date()) ? (state.week.done[slot.id] || 0) : 0, slot.sets);
-        total += slot.sets;
+        const done = effDone(slot, state.week.key === weekKey(new Date()) ? (state.week.done[slot.id] || 0) : 0);
+        const planned = effSets(slot);
+        total += planned;
         totalLogged += done;
-        slot.m.d.forEach(m => { direct[m] += slot.sets; logged[m] += done; });
-        Object.entries(slot.m.i || {}).forEach(([m, w]) => { indirect[m] += slot.sets * w; });
+        slot.m.d.forEach(m => { direct[m] += planned; logged[m] += done; });
+        Object.entries(slot.m.i || {}).forEach(([m, w]) => { indirect[m] += planned * w; });
       });
-      return { direct, logged, indirect, total, totalLogged };
+      const r1 = n => Math.round(n * 10) / 10;
+      MUSCLES.forEach(([k]) => { direct[k] = r1(direct[k]); logged[k] = r1(logged[k]); indirect[k] = r1(indirect[k]); });
+      return { direct, logged, indirect, total: r1(total), totalLogged: r1(totalLogged) };
     }
     function toggleAuditOpt(which) {
       if (which === 'day4') state.ui.auditDay4 = !state.ui.auditDay4;
@@ -1515,9 +1539,9 @@
       'dumbbell-lateral-raise': 'Lateral raise', 'db-lateral-raise': 'Lateral raise', 'lateral-raise': 'Lateral raise',
       'seated-leg-curl': 'Seated leg curl',
       'overhead-db-triceps-extension': 'Overhead triceps extension', 'overhead-triceps-extension': 'Overhead triceps extension',
-      'bicycle-crunch': 'Bicycle crunch',
+      'bicycle-crunch': 'Bicycle crunch', 'barbell-rdl': 'Barbell RDL', 'weighted-leg-raises-captain-s-chair': "Captain's chair leg raise",
       'push-ups': 'Push-up', 'push-ups-to-failure': 'Push-up', 'half-rep-push-ups': 'Push-up',
-      'seated-cable-row': 'Cable row', 'cable-row': 'Cable row',
+      'seated-cable-row': 'Seated cable row', 'cable-row': 'Seated cable row',
       'bent-over-rear-delt-fly': 'Rear delt fly', 'rear-delt-fly': 'Rear delt fly',
       'machine-chest-press': 'Machine chest press',
       'heels-elevated-db-goblet-squat': 'Heels-elevated goblet squat', 'heels-elevated-goblet-squat': 'Heels-elevated goblet squat',
@@ -1717,8 +1741,8 @@
             <p class="text-xs text-slate-400 mt-0.5">Direct sets per muscle, built from the routine config. Logged = sets finished this week.</p>
           </div>
           <div class="flex flex-wrap gap-2">
-            ${toggle(state.ui.auditDay4, "toggleAuditOpt('day4')", 'Include Day 4')}
-            ${toggle(state.ui.auditOptional, "toggleAuditOpt('opt')", 'Include optional blocks')}
+            ${ROUTINE.days.some(d => d.optionalDay) ? toggle(state.ui.auditDay4, "toggleAuditOpt('day4')", 'Include Day 4') : ''}
+            ${ROUTINE.days.some(d => d.blocks.some(b => b.optional)) ? toggle(state.ui.auditOptional, "toggleAuditOpt('opt')", 'Include optional blocks') : ''}
           </div>
           <div class="text-xs font-bold text-sky-300 tnum">Total: ${a.totalLogged} logged / ${a.total} planned</div>
           <div class="space-y-1.5">
@@ -1729,11 +1753,11 @@
               </div>`).join('')}
           </div>
           <div class="text-[11px] text-slate-400">
-            <div class="font-bold text-slate-300 mb-1">Indirect sets (counted at 0.5, not in the totals above)</div>
+            <div class="font-bold text-slate-300 mb-1">Indirect sets (weighted: rows/pull-ups 0.5 biceps, rows 0.5 rear delts, chest press 0.5 triceps + 0.3 side delts; not in the totals above)</div>
             ${MUSCLES.filter(([k]) => a.indirect[k] > 0).map(([k, label]) => `<span class="inline-block mr-2 tnum">${label}: ${a.indirect[k]}</span>`).join('')}
           </div>
           <div class="text-[11px] text-slate-500 space-y-0.5">
-            ${ROUTINE.days.map(d => `<div>${escapeHtml(d.title)}${d.optionalDay ? ' (optional day)' : ''}: ` + d.blocks.map(b => `${escapeHtml(b.id)} ${b.slots.reduce((n, s) => n + s.sets, 0)}${b.optional ? ' (optional)' : ''}${b.ext ? ' (ext)' : ''}`).join(' • ') + `</div>`).join('')}
+            ${ROUTINE.days.map(d => `<div>${escapeHtml(d.title)}${d.optionalDay ? ' (optional day)' : ''}: ` + d.blocks.map(b => `${escapeHtml(b.id)} ${(Math.round(b.slots.reduce((n, s) => n + effSets(s), 0) * 10) / 10)}${b.optional ? ' (optional)' : ''}${b.ext ? ' (ext)' : ''}`).join(' • ') + `</div>`).join('')}
           </div>
         </div>
 
