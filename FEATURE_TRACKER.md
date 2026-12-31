@@ -50,8 +50,8 @@ Not rebuilt from scratch; the code was carried forward and adapted where the rou
 | F33 | P1 | **Import existing data from the old app** | Active / Approved | See below. |
 | F34 | P3 | **Quality-of-life carried forward** | Active / Approved | Sticky rest bar and header pill, warm-up checklist (push-ups, dead hangs, wall angels, neck stretches, cat-cow; resets on finish), session note field for grip/fatigue. (Strap reminder removed with the single-leg RDL in Draft 4.) |
 | F35 | P1 | **Draft 4 routine (58.5 counted sets)** | Active / Approved | Day 1 17.5, Day 2 16, Day 3 14, Day 4 11. Day 4 is now primary (no optional-day or optional-block flags). Rest times are the user-confirmed table. Slot IDs are unique and the badge letter (B1a, B2b, E1) comes from position. |
-| F36 | P1 | **Myo extension sets** | Active / Approved | `myo: N` on a slot: row 1 = `Act`, rows 2+ = `Myo`. Counts 1 + 0.5 x N sets (1 act + 1 myo = 1.5, 1 act + 2 myo = 2.0). Used on Day 1 chest fly and reverse fly, Day 2 seated leg curl and rear delt fly, Day 4 lateral raise and bicycle crunch. Replaces obsolete F20. |
-| F37 | P1 | **Warm-up set note** | Active / Approved | `warm: true` shows "1 lighter set first (tap + Set), not counted" on Day 1 incline press, Day 2 leg press, Day 3 goblet squat and machine chest press, Day 4 RDL and captain's chair leg raise. Never included in audit totals. Pull-ups and chin-ups have none (dead hang is the warm-up). |
+| F36 | P1 | **Myo extension sets** | Active / Approved | `myo: N` on a slot: row 1 = `Act`, rows 2+ = `Myo`. Counts 1 + 0.5 x N sets (1 act + 1 myo = 1.5, 1 act + 2 myo = 2.0). Used on Day 1 chest fly and reverse fly, Day 2 seated leg curl and rear delt fly, Day 4 lateral raise and bicycle crunch. Replaces obsolete F20. Rest: 15 s after the activation and any non-final myo set; the exercise's normal rest after the final set. |
+| F37 | P1 | **Warm-up set note** | Active / Approved | `warm: true` shows "1 lighter set first (tap + Set), not counted" on Day 1 incline press, Day 2 leg press, Day 3 goblet squat and machine chest press, Day 4 RDL only (captain's chair leg raise has none). Never included in audit totals. Pull-ups and chin-ups have none (dead hang is the warm-up). |
 | F38 | P2 | **Warm-up taps start the session timer** | Active / Approved | Ticking a warm-up button auto-starts the session timer like any other entry. |
 | F39 | P3 | **Compact Length buttons** | Active / Approved | Length buttons about 20% shorter vertically; Location buttons unchanged. |
 
@@ -80,7 +80,7 @@ Old schema: `{ logs, prev, history, notes, subs, oneRm, setCounts, subOptions }`
 
 ## Assumptions to confirm / change in `ROUTINE`
 
-* **Rest times** are now the user-confirmed Draft 4 table. Myo mini-sets use the exercise's normal rest (no separate 15 s timer yet).
+* **Rest times** are now the user-confirmed Draft 4 table. Myo: 15 s rest between activation and myo sets, normal rest after the final set.
 * **Home versions** of Draft 4 exercises were not specified; I reused existing home exercises where they fit.
 * **Bicycle crunch** is used for the user's "bicycle kicks"; **Triceps extension** is the existing Overhead triceps extension; **Day 2 leg curl** is the same exercise as Day 1 Seated leg curl (shared history).
 * **Warm-up sets** are a note, not a row: use + Set for the warm-up so it never counts.
@@ -93,3 +93,4 @@ Old schema: `{ logs, prev, history, notes, subs, oneRm, setCounts, subOptions }`
 * **2026-12-31, 4-Day Lift created** from 3-Day Lift (`raffwatt/3-Day-Lift_V1`, commit `37d1373`). F25–F34 implemented. Tested in jsdom against the real 2026-12-23 backup.
 
 * **2026-12-31, Draft 4**: new routine and confirmed rest times (F35–F37), warm-up taps start the timer (F38), compact Length buttons (F39), new warm-up list. Old slot IDs for removed exercises are left orphaned in saved logs (harmless). Backup `workout-backup-2026-12-31_1741.json` taken before the push.
+* **2026-12-31, later**: myo rest 15 s except after the final set; captain's chair leg raise warm-up note removed.
