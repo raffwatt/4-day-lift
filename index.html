@@ -866,6 +866,7 @@
     function toggleWarm(i) {
       const k = String(i);
       if (state.warm[k]) delete state.warm[k]; else state.warm[k] = true;
+      autoStartSessionTimer();
       saveState();
       rerender();
     }
@@ -1100,8 +1101,9 @@
     function closeHistoryModal() { document.getElementById('history-modal').classList.add('hidden'); }
 
     // ---------- render workout ----------
-    function segBtn(active, onclick, html) {
-      return `<button onclick="${onclick}" class="tap-pop py-2 rounded-lg text-xs font-extrabold transition ${active ? 'bg-sky-500 text-slate-950 shadow' : 'text-slate-300 hover:text-white'}">${html}</button>`;
+    // compact = Length buttons: ~20% shorter than the Location buttons (py-1.5 + tight line heights)
+    function segBtn(active, onclick, html, compact) {
+      return `<button onclick="${onclick}" class="tap-pop ${compact ? 'py-1.5 leading-[14px]' : 'py-2'} rounded-lg text-xs font-extrabold transition ${active ? 'bg-sky-500 text-slate-950 shadow' : 'text-slate-300 hover:text-white'}">${html}</button>`;
     }
     function renderWorkout(tab) {
       const day = getDay(tab);
@@ -1134,7 +1136,7 @@
           <div>
             <div class="text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Length</div>
             <div class="grid grid-cols-3 gap-1 bg-slate-950/70 p-1 rounded-xl border border-slate-800">
-              ${TIERS.map(t => segBtn(len === t, `setLength('${t}')`, `${TIER_LABEL[t]}<span class="block text-[10px] font-semibold opacity-80 tnum">~${estMinutes(day, t)} min</span>`)).join('')}
+              ${TIERS.map(t => segBtn(len === t, `setLength('${t}')`, `${TIER_LABEL[t]}<span class="block text-[10px] leading-[12px] font-semibold opacity-80 tnum">~${estMinutes(day, t)} min</span>`, true)).join('')}
             </div>
           </div>
           <details class="rounded-xl bg-slate-950/50 border border-slate-800 px-3 py-2">
