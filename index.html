@@ -846,6 +846,30 @@
       autoStartSessionTimer();
       saveState();
     }
+    // Warm-up set: its own row above Set 1, stored beside the slot's log (slotId|loc|warm). Never counted, never saved to history/PBs.
+    function warmKey(slot, loc) { return slotKey(slot, loc) + '|warm'; }
+    function getWarmSet(slot, loc) {
+      const key = warmKey(slot, loc);
+      if (!Array.isArray(state.logs[key]) || !state.logs[key][0]) state.logs[key] = [{ kg: '', reps: '', done: false }];
+      return state.logs[key][0];
+    }
+    function updateWarmField(slotId, field, value) {
+      const f = findSlot(slotId);
+      if (!f) return;
+      getWarmSet(f.slot, currentLoc())[field] = value;
+      autoStartSessionTimer();
+      saveState();
+    }
+    function toggleWarmDone(slotId) {
+      const f = findSlot(slotId);
+      if (!f) return;
+      const w = getWarmSet(f.slot, currentLoc());
+      w.done = !w.done;
+      autoStartSessionTimer();
+      saveState();
+      rerender();
+      if (w.done) startRestTimer(f.slot.rest || 60); else stopRestTimer();
+    }
     // Short-only stretch prompts: index 0 = warm-up stretch, 1 and 2 = after circuit 1 and 2.
     function stretchAfterRound(day, block, slot, idx, len) {
       if (len !== 'short' || !day.stretches || block.id !== 'B1') return null;
@@ -1229,6 +1253,22 @@
       const lastTxt = last ? `Last: ${describeSets(last.sets, mode)}` : 'No history yet';
       const pb = pbLine(k, mode);
       let rows = '';
+      if (slot.warm) {
+        const w = getWarmSet(slot, loc);
+        const wDone = w.done ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 border border-orange-500/40 text-orange-300';
+        const wKg = mode === 'bw'
+          ? `<input type="text" inputmode="decimal" value="${escapeHtml(w.kg)}" placeholder="+kg" oninput="updateWarmField('${slot.id}', 'kg', this.value)" class="set-input w-full text-base tnum bg-slate-800 border border-orange-500/30 rounded-lg px-2 py-1.5 text-white placeholder-slate-500" />`
+          : `<input type="number" step="any" inputmode="decimal" value="${escapeHtml(w.kg)}" placeholder="kg" oninput="updateWarmField('${slot.id}', 'kg', this.value)" class="set-input w-full text-base tnum bg-slate-800 border border-orange-500/30 rounded-lg px-2 py-1.5 text-white placeholder-slate-500" />`;
+        const wReps = `<input type="number" step="any" inputmode="numeric" value="${escapeHtml(w.reps)}" placeholder="reps" oninput="updateWarmField('${slot.id}', 'reps', this.value)" class="set-input w-full text-base tnum bg-slate-800 border border-orange-500/30 rounded-lg px-2 py-1.5 text-white placeholder-slate-500" />`;
+        rows += `
+          <div class="grid grid-cols-12 gap-1.5 items-center border-l-2 border-orange-400 bg-orange-500/5 pl-1.5 rounded">
+            <div class="col-span-2 text-[11px] font-extrabold text-orange-300 leading-tight">Warm-up</div>
+            ${mode === 'bw'
+              ? `<div class="col-span-4">${wReps}</div><div class="col-span-3">${wKg}</div>`
+              : `<div class="col-span-4">${wKg}</div><div class="col-span-3">${wReps}</div>`}
+            <div class="col-span-3"><button onclick="toggleWarmDone('${slot.id}')" class="tap-pop w-full py-1.5 rounded-lg text-xs font-extrabold tnum ${wDone}">${w.done ? '✓' : (slot.rest || 60) + 's'}</button></div>
+          </div>`;
+      }
       for (let i = 0; i < count; i++) {
         const s = arr[i] || { kg: '', reps: '', done: false };
         const isExtra = i >= slot.sets && i >= base;
@@ -1266,7 +1306,6 @@
             <button onclick="openSubModal('${slot.id}')" class="tap-pop shrink-0 px-2.5 py-1 rounded-lg text-[11px] font-bold border ${subbed ? 'bg-amber-500/20 border-amber-500/40 text-amber-300' : 'bg-slate-800 border-slate-700 text-slate-300'}">Sub</button>
           </div>
           <div class="text-[11px] text-slate-400 tnum">${slot.myo ? '1 act + ' + slot.myo + ' myo' : slot.sets} × ${escapeHtml(slot.reps)} • rest ${slot.myo ? MYO_REST + 's between myo sets, ' : ''}${slot.rest || 60}s${slot.myo ? ' after last' : ''}${mode === 'bw' ? ' • reps first, load optional' : ''}${slot.note ? ' • ' + escapeHtml(slot.note) : ''}</div>
-          ${slot.warm ? `<div class="text-[11px] font-bold text-orange-300 bg-orange-500/10 border border-orange-500/30 rounded-lg px-2.5 py-1.5">Warm-up: 1 lighter set first (tap + Set). Not counted in totals.</div>` : ''}
           ${slot.myo ? `<div class="text-[11px] font-bold text-violet-300 bg-violet-500/10 border border-violet-500/30 rounded-lg px-2.5 py-1.5">Myo: 1 activation set, then ${slot.myo} short rest-pause mini-set${slot.myo === 1 ? '' : 's'}.</div>` : ''}
           ${slot.reminder ? `<div class="text-[11px] font-bold text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-lg px-2.5 py-1.5">${escapeHtml(slot.reminder)}</div>` : ''}
           <div class="text-[11px] ${last ? 'text-emerald-300' : 'text-slate-500'} tnum">${escapeHtml(lastTxt)}${pb ? ' • ' + escapeHtml(pb) : ''}</div>
@@ -1363,6 +1402,8 @@
         });
         // clear done flags in BOTH locations; keep entered values
         ['gym', 'home'].forEach(loc => {
+          const wk = warmKey(slot, loc);
+          if (Array.isArray(state.logs[wk])) state.logs[wk] = state.logs[wk].map(s => ({ kg: s && s.kg ? s.kg : '', reps: s && s.reps ? s.reps : '', done: false }));
           const key = slotKey(slot, loc);
           if (Array.isArray(state.logs[key])) {
             state.logs[key] = state.logs[key].map(s => ({ kg: s && s.kg ? s.kg : '', reps: s && s.reps ? s.reps : '', done: false }));
@@ -1430,8 +1471,8 @@
     // ---------- export / restore (F16, schema versioned) ----------
     function getStatsSummary() {
       let setsCount = 0;
-      Object.values(state.logs).forEach(arr => {
-        if (Array.isArray(arr)) setsCount += arr.filter(s => s && (s.done)).length;
+      Object.entries(state.logs).forEach(([lk, arr]) => {
+        if (!lk.endsWith('|warm') && Array.isArray(arr)) setsCount += arr.filter(s => s && (s.done)).length;
       });
       let sessions = 0;
       Object.values(state.history).forEach(a => { sessions += (a || []).length; });
