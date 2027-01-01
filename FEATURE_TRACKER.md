@@ -95,4 +95,4 @@ Old schema: `{ logs, prev, history, notes, subs, oneRm, setCounts, subOptions }`
 
 * **2026-12-31, Draft 4**: new routine and confirmed rest times (F35–F37), warm-up taps start the timer (F38), compact Length buttons (F39), new warm-up list. Old slot IDs for removed exercises are left orphaned in saved logs (harmless). Backup `workout-backup-2026-12-31_1741.json` taken before the push.
 * **2026-12-31, later**: myo rest 15 s except after the final set; captain's chair leg raise warm-up note removed.
-* **2027-01-01**: F40 short-version stretch prompts added.
+* **2027-01-01**: F40 short-version stretch prompts added. Home sub change: Day 2 triceps pushdown home = Band triceps kickback (other home exercises unchanged, confirmed via the home-subs form).
