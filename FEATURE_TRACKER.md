@@ -54,6 +54,7 @@ Not rebuilt from scratch; the code was carried forward and adapted where the rou
 | F37 | P1 | **Warm-up set note** | Active / Approved | `warm: true` shows "1 lighter set first (tap + Set), not counted" on Day 1 incline press, Day 2 leg press, Day 3 goblet squat and machine chest press, Day 4 RDL only (captain's chair leg raise has none). Never included in audit totals. Pull-ups and chin-ups have none (dead hang is the warm-up). |
 | F38 | P2 | **Warm-up taps start the session timer** | Active / Approved | Ticking a warm-up button auto-starts the session timer like any other entry. |
 | F39 | P3 | **Compact Length buttons** | Active / Approved | Length buttons about 20% shorter vertically; Location buttons unchanged. |
+| F40 | P1 | **Short-version stretch prompts** | Active / Approved | Short length only. Each day has 3 stretches (`day.stretches`): a warm-up stretch card before the first set, then a prompt row plus toast naming the stretch after circuit 1 and after circuit 2 (on the last Block 1 exercise). Medium and Long show none. Short minutes include +2 for stretching (`STRETCH_MIN`). Stretches: D1 doorway pec, child's pose, wrist/forearm; D2 figure 4, deep squat, step calf; D3 pigeon into thread the needle, hero pose, cobra; D4 forward fold, supine bridge, happy baby. |
 
 ### F33 details (verified against the old app's real export schema)
 
@@ -94,3 +95,4 @@ Old schema: `{ logs, prev, history, notes, subs, oneRm, setCounts, subOptions }`
 
 * **2026-12-31, Draft 4**: new routine and confirmed rest times (F35–F37), warm-up taps start the timer (F38), compact Length buttons (F39), new warm-up list. Old slot IDs for removed exercises are left orphaned in saved logs (harmless). Backup `workout-backup-2026-12-31_1741.json` taken before the push.
 * **2026-12-31, later**: myo rest 15 s except after the final set; captain's chair leg raise warm-up note removed.
+* **2027-01-01**: F40 short-version stretch prompts added.

@@ -195,6 +195,7 @@
     //   slot   : { id, sets, reps, rest (s), gym:{name,mode}, home:{name,mode}, m:{d:[direct muscles], i:{muscle:weight}} }
     //            + optional: warm:true (1 uncounted warm-up set first), myo:N (set 1 = activation, N myo mini-sets; counts 1 + 0.5 x N).
     //   mode   : 'w' = weighted (kg + reps), 'bw' = bodyweight-first (reps primary, optional load / band).
+    //   day.stretches: 3 yoga/stretch prompts, Short length only: [0] warm-up before the first set, [1] after circuit 1, [2] after circuit 2.
     //   minPerSet/overhead drive the minutes shown on the Length buttons (computed, not hard-coded).
     //   Rest times are user-confirmed (Draft 4). IDs are unique; the badge letter is derived from position.
     // =====================================================================
@@ -205,6 +206,7 @@
       days: [
         {
           id: 'day1', title: 'Day 1', name: 'Big gym day', minPerSet: 1.4, overhead: 3, optionalDay: false,
+          stretches: [{ n: "Doorway pec stretch", d: "30–45s, both arms in the doorway" }, { n: "Child's pose, arms reaching", d: "30–45s (lats)" }, { n: "Kneeling wrist and forearm stretch", d: "30s (grip)" }],
           blocks: [
             { id: 'B1', label: 'Block 1 · Superset', tier: 'short', slots: [
               { id: 'D1B1a', sets: 3, reps: '6–10', rest: 45, warm: true, gym: W('Incline DB press'), home: B('Feet-elevated push-up'), m: { d: ['chest'], i: { triceps: 0.5, sidedelts: 0.3 } } },
@@ -226,6 +228,7 @@
         },
         {
           id: 'day2', title: 'Day 2', name: 'Leg & pull day', minPerSet: 1.9, overhead: 3, optionalDay: false,
+          stretches: [{ n: "Figure 4", d: "20–30s each side (glutes)" }, { n: "Deep squat hold", d: "30–45s (hips, adductors, ankles)" }, { n: "Step calf stretch", d: "30–45s, both heels off the step" }],
           blocks: [
             { id: 'B1', label: 'Block 1 · Tri-set', tier: 'short', slots: [
               { id: 'D2B1c', sets: 3, reps: '8–12', rest: 60, warm: true, gym: W('Leg press'), home: W('Heels-elevated goblet squat'), m: { d: ['quads'], i: {} } },
@@ -244,6 +247,7 @@
         },
         {
           id: 'day3', title: 'Day 3', name: 'Squat & press day', minPerSet: 1.6, overhead: 3, optionalDay: false,
+          stretches: [{ n: "Pigeon into thread the needle", d: "~20s pigeon + ~20s thread, each side" }, { n: "Hero pose or kneeling sit-back", d: "30–45s (quads)" }, { n: "Cobra", d: "30s (chest, abs)" }],
           blocks: [
             { id: 'B1', label: 'Block 1 · Superset', tier: 'short', slots: [
               { id: 'D3B1a', sets: 3, reps: '10–15', rest: 60, warm: true, gym: W('Heels-elevated goblet squat'), home: W('Heels-elevated goblet squat'), m: { d: ['quads'], i: {} } },
@@ -261,6 +265,7 @@
         },
         {
           id: 'day4', title: 'Day 4', name: 'Hinge & row day', minPerSet: 1.5, overhead: 3, optionalDay: false,
+          stretches: [{ n: "Forward fold", d: "30–45s (hamstrings, lower back)" }, { n: "Supine bridge hold", d: "30s (hip flexors, abs)" }, { n: "Happy baby", d: "30–45s (hips, lower back)" }],
           blocks: [
             { id: 'B1', label: 'Block 1 · Superset', tier: 'short', slots: [
               { id: 'D4B1c', sets: 2, reps: '6–10', rest: 60, warm: true, gym: W('Barbell RDL'), home: W('Single-leg DB RDL'), m: { d: ['hamstrings', 'glutes'], i: {} } },
@@ -284,6 +289,7 @@
       ['sidedelts', 'Side delts'], ['reardelts', 'Rear delts'], ['biceps', 'Biceps'], ['triceps', 'Triceps'], ['calves', 'Calves'], ['abs', 'Abs']
     ];
     const WARMUP_ITEMS = ['Push-ups', 'Dead hangs', 'Wall angels', 'Neck stretches', 'Cat-cow'];
+    const STRETCH_MIN = 2; // extra minutes the Short version spends on stretches (warm-up stretch plus holds that outlast the rest)
     const TIERS = ['short', 'medium', 'long'];
     const TIER_LABEL = { short: 'Short', medium: 'Medium', long: 'Long' };
     const MAX_SETS_PER_EXERCISE = 10;
@@ -399,7 +405,7 @@
       return visibleBlocks(day, len).reduce((n, b) => n + b.slots.reduce((m, s) => m + baseSets(s, len), 0), 0);
     }
     function estMinutes(day, len) {
-      return Math.round(planSetCount(day, len) * day.minPerSet + day.overhead);
+      return Math.round(planSetCount(day, len) * day.minPerSet + day.overhead + (len === 'short' && day.stretches ? STRETCH_MIN : 0));
     }
 
     // ---------- exercise identity (F28 / F29 / F30) ----------
@@ -840,6 +846,12 @@
       autoStartSessionTimer();
       saveState();
     }
+    // Short-only stretch prompts: index 0 = warm-up stretch, 1 and 2 = after circuit 1 and 2.
+    function stretchAfterRound(day, block, slot, idx, len) {
+      if (len !== 'short' || !day.stretches || block.id !== 'B1') return null;
+      if (slot !== block.slots[block.slots.length - 1] || idx > 1) return null;
+      return day.stretches[idx + 1] || null;
+    }
     function isFinalSet(slotId, idx) {
       const day = getDay(activeTab);
       const len = currentLength(activeTab);
@@ -863,6 +875,9 @@
       const final = s.done && isFinalSet(slotId, idx);
       rerender();
       if (s.done) {
+        const fs = findSlot(slotId);
+        const stretch = fs ? stretchAfterRound(fs.day, fs.block, fs.slot, idx, currentLength(activeTab)) : null;
+        if (stretch) showToast('🧘 Stretch: ' + stretch.n);
         if (final) {
           stopRestTimer();
           playChime(3);
@@ -1169,6 +1184,10 @@
         </div>
       `;
 
+      if (len === 'short' && day.stretches) {
+        html += `<div class="flex items-center gap-2 text-xs font-bold text-teal-300 bg-teal-500/10 border border-teal-500/30 rounded-xl px-3 py-2.5">🧘 <span>Warm-up stretch before your first set: ${escapeHtml(day.stretches[0].n)} <span class="font-semibold text-teal-200/70">· ${escapeHtml(day.stretches[0].d)}</span></span></div>`;
+      }
+
       visibleBlocks(day, len).forEach(block => {
         html += `
           <div class="space-y-2.5">
@@ -1219,6 +1238,11 @@
           ? `<input type="text" inputmode="decimal" value="${escapeHtml(s.kg)}" placeholder="${kgPh}" oninput="updateSetField('${slot.id}', ${i}, 'kg', this.value)" class="set-input w-full text-base tnum bg-slate-800 border border-slate-700 rounded-lg px-2 py-1.5 text-white placeholder-slate-500" />`
           : `<input type="number" step="any" inputmode="decimal" value="${escapeHtml(s.kg)}" placeholder="${kgPh}" oninput="updateSetField('${slot.id}', ${i}, 'kg', this.value)" class="set-input w-full text-base tnum bg-slate-800 border border-slate-700 rounded-lg px-2 py-1.5 text-white ${guideCls}" />`;
         const repsInput = `<input type="number" step="any" inputmode="numeric" value="${escapeHtml(s.reps)}" placeholder="${repPh}" oninput="updateSetField('${slot.id}', ${i}, 'reps', this.value)" class="set-input w-full text-base tnum bg-slate-800 border border-slate-700 rounded-lg px-2 py-1.5 text-white ${guide && !s.reps ? 'placeholder-amber-400/80 italic' : 'placeholder-slate-500'}" />`;
+        const stretchRow = (() => {
+          const fsl = findSlot(slot.id);
+          const st = fsl ? stretchAfterRound(fsl.day, fsl.block, slot, i, len) : null;
+          return st ? `<div class="flex items-center gap-2 text-[11px] font-bold text-teal-300 bg-teal-500/10 border border-teal-500/30 rounded-lg px-2.5 py-1.5">🧘 <span>Stretch: ${escapeHtml(st.n)} <span class="font-semibold text-teal-200/70">· ${escapeHtml(st.d)}</span></span></div>` : '';
+        })();
         rows += `
           <div class="grid grid-cols-12 gap-1.5 items-center ${isExtra ? 'border-l-2 border-sky-400 bg-sky-500/5 pl-1.5 rounded' : ''}">
             <div class="col-span-2 text-xs font-bold ${slot.myo && !isExtra ? (i === 0 ? 'text-sky-300' : 'text-violet-300') : 'text-slate-400'} tnum">${slot.myo && !isExtra ? (i === 0 ? 'Act' : 'Myo') : 'Set ' + (i + 1)}</div>
@@ -1226,7 +1250,7 @@
               ? `<div class="col-span-4">${repsInput}</div><div class="col-span-3">${kgInput}</div>`
               : `<div class="col-span-4">${kgInput}</div><div class="col-span-3">${repsInput}</div>`}
             <div class="col-span-3"><button onclick="toggleSetDone('${slot.id}', ${i})" class="tap-pop w-full py-1.5 rounded-lg text-xs font-extrabold tnum ${doneCls}">${doneLabel}</button></div>
-          </div>`;
+          </div>${stretchRow}`;
       }
       return `
         <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 space-y-2.5">
