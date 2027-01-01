@@ -852,6 +852,10 @@
       if (slot !== block.slots[block.slots.length - 1] || idx > 1) return null;
       return day.stretches[idx + 1] || null;
     }
+    function startStretchTimer() {
+      autoStartSessionTimer();
+      startRestTimer(60);
+    }
     function isFinalSet(slotId, idx) {
       const day = getDay(activeTab);
       const len = currentLength(activeTab);
@@ -1185,7 +1189,7 @@
       `;
 
       if (len === 'short' && day.stretches) {
-        html += `<div class="flex items-center gap-2 text-xs font-bold text-teal-300 bg-teal-500/10 border border-teal-500/30 rounded-xl px-3 py-2.5">🧘 <span>Warm-up stretch before your first set: ${escapeHtml(day.stretches[0].n)} <span class="font-semibold text-teal-200/70">· ${escapeHtml(day.stretches[0].d)}</span></span></div>`;
+        html += `<button onclick="startStretchTimer()" class="tap-pop w-full text-left flex items-center gap-2 text-xs font-bold text-teal-300 bg-teal-500/10 border border-teal-500/30 rounded-xl px-3 py-2.5">🧘 <span class="flex-1">Stretch: ${escapeHtml(day.stretches[0].n)}</span><span class="shrink-0 px-2 py-0.5 rounded-md bg-teal-500/20 text-[10px] font-extrabold tnum">60s</span></button>`;
       }
 
       visibleBlocks(day, len).forEach(block => {
