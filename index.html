@@ -9,6 +9,7 @@
   <meta name="theme-color" content="#0f172a" />
   <title>4-Day Lift — Gym + Home Routine</title>
   <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js" integrity="sha384-A97u3Qnt9GZHURO9YJZRe7VQgGUeFzcv6I1oIGnUTxQrCxnpQMwR0/G8F2zt9abZ" crossorigin="anonymous"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
@@ -296,6 +297,16 @@
     const SCHEMA_VERSION = 1;
     const STORAGE_KEY = 'four_day_lift_v1';
     const OLD_STORAGE_KEY = 'three_day_lift_v3'; // READ-ONLY. This app never writes to it.
+    // Cloud sync (Supabase). The URL and publishable key are public by design; the row-level-security policies are what protect the data.
+    const SUPABASE_URL = 'https://njywudbktpwogzhevyrd.supabase.co';
+    const SUPABASE_KEY = 'sb_publishable_laus59DxLee9pyqGfq7P_g_tsXN_ePM';
+    const CLOUD_APP = '4-day-lift';
+    const SYNC_KEY = STORAGE_KEY + '_sync';
+    const PRESYNC_KEY = STORAGE_KEY + '_restore_point';
+    const CLOUD_PUSH_DELAY_MS = 4000;
+    let sb = null, applyingRemote = false, pushTimer = null, cloudBusy = false, cloudQueued = false, localRev = 0, cloudPendingRow = null;
+    const cloud = { status: 'off', user: null, msg: '', lastOk: null };
+    let syncMeta = (() => { try { return Object.assign({ cloudAt: null, dirty: false, uid: null }, JSON.parse(localStorage.getItem(SYNC_KEY) || '{}')); } catch (e) { return { cloudAt: null, dirty: false, uid: null }; } })();
 
     // ---------- helpers ----------
     function escapeHtml(str) {
@@ -348,26 +359,30 @@
         ui: { loc: 'gym', lengths: {}, day: 'day1', lastDone: null, auditDay4: true, auditOptional: true }
       };
     }
-    function loadState() {
+    function normalizeState(p) {
       const base = emptyState();
-      try {
-        const raw = localStorage.getItem(STORAGE_KEY);
-        if (!raw) return base;
-        const p = JSON.parse(raw);
-        return {
+      p = p || {};
+      return {
           schemaVersion: SCHEMA_VERSION,
           logs: p.logs || {}, prev: p.prev || {}, history: p.history || {}, notes: p.notes || {},
           subs: p.subs || {}, subOptions: p.subOptions || {}, oneRm: p.oneRm || {}, setCounts: p.setCounts || {},
           archive: p.archive || {}, importedKeys: p.importedKeys || {}, dayNotes: p.dayNotes || {}, warm: p.warm || {},
           week: p.week || base.week,
           ui: Object.assign({}, base.ui, p.ui || {}, { lengths: Object.assign({}, (p.ui && p.ui.lengths) || {}) })
-        };
+      };
+    }
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return emptyState();
+        return normalizeState(JSON.parse(raw));
       } catch (e) {
-        return base;
+        return emptyState();
       }
     }
     function saveState() {
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+      if (!applyingRemote) cloudMarkDirty();
     }
 
     let state = loadState();
@@ -1178,7 +1193,8 @@
       const other = otherLoc(loc);
       const otherDone = doneCount(day, other);
       const next = nextDayId(state.ui.lastDone);
-      document.getElementById('header-subtitle').textContent = next ? `Next up: ${getDay(next).title}` : 'Gym + Home Routine';
+      document.getElementById('header-subtitle').dataset.base = next ? `Next up: ${getDay(next).title}` : 'Gym + Home Routine';
+      updateCloudUi();
 
       let html = `
         <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 space-y-3">
@@ -1870,6 +1886,8 @@
           <button onclick="saveAllOneRm()" class="tap-pop w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold transition">Save 1RMs &amp; Update Starting Guides</button>
         </div>
 
+        ${cloudCardHtml()}
+
         <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
           <div>
             <h2 class="text-base font-extrabold text-white">JSON Backup &amp; Restore</h2>
@@ -1913,12 +1931,316 @@
       container.innerHTML = html;
     }
 
+    // ---------- cloud sync (Supabase) ----------
+    // The phone stays the working copy; Supabase is the synced backup behind it (one row per person per app).
+    // Rules: never overwrite newer cloud data silently, never push an empty phone over a full cloud copy,
+    // and keep a restore point of whichever copy is about to be replaced.
+    const SB_LIB_URL = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js';
+    const SB_LIB_SRI = 'sha384-A97u3Qnt9GZHURO9YJZRe7VQgGUeFzcv6I1oIGnUTxQrCxnpQMwR0/G8F2zt9abZ';
+    function saveSyncMeta() { try { localStorage.setItem(SYNC_KEY, JSON.stringify(syncMeta)); } catch (e) {} }
+    function cloudLabel() {
+      return ({ synced: '☁ synced', pending: '☁ saving soon', syncing: '☁ syncing…', offline: '☁ offline, will sync', conflict: '☁ needs a choice', error: '☁ sync problem' })[cloud.status] || '';
+    }
+    function cloudStatusText() {
+      const who = cloud.user ? ` as ${cloud.user.email}` : '';
+      switch (cloud.status) {
+        case 'off': return cloud.msg || 'Cloud sync unavailable. Phone storage still works.';
+        case 'signedout': return 'Not signed in. Your data is stored on this phone only.';
+        case 'synced': return `Synced${who}.${cloud.lastOk ? ' Last sync ' + new Date(cloud.lastOk).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + '.' : ''}`;
+        case 'pending': return 'Changes waiting to sync…';
+        case 'syncing': return cloud.msg || 'Syncing…';
+        case 'offline': return 'Offline. Changes are safe on this phone and will sync when you are back online.';
+        case 'conflict': return 'This phone and the cloud hold different data. Tap Sync now to choose which to keep.';
+        case 'error': return 'Sync problem: ' + (cloud.msg || 'unknown error');
+        default: return '';
+      }
+    }
+    function updateCloudUi() {
+      const sub = document.getElementById('header-subtitle');
+      if (sub) {
+        if (sub.dataset.base === undefined) sub.dataset.base = sub.textContent;
+        const l = cloudLabel();
+        sub.textContent = l ? sub.dataset.base + ' · ' + l : sub.dataset.base;
+      }
+      const line = document.getElementById('cloud-status');
+      if (line) line.textContent = cloudStatusText();
+    }
+    function setCloudStatus(status, msg) { cloud.status = status; cloud.msg = msg || ''; updateCloudUi(); }
+    function cloudMarkDirty() {
+      localRev++;
+      syncMeta.dirty = true;
+      saveSyncMeta();
+      if (sb && cloud.user) {
+        if (cloud.status !== 'conflict') setCloudStatus('pending');
+        clearTimeout(pushTimer);
+        pushTimer = setTimeout(() => cloudSync('push'), CLOUD_PUSH_DELAY_MS);
+      }
+    }
+    function localIsEmpty() {
+      const hasLog = Object.values(state.logs || {}).some(a => Array.isArray(a) && a.some(x => x && (x.kg || x.reps)));
+      return !hasLog && !Object.keys(state.history || {}).length && !Object.keys(state.notes || {}).length &&
+        !Object.values(state.oneRm || {}).some(Boolean) && !Object.keys(state.archive || {}).length;
+    }
+    function sessionCount(st) { return Object.values((st && st.history) || {}).reduce((n, a) => n + (a || []).length, 0); }
+    function saveRestorePoint(why, st) {
+      try { localStorage.setItem(PRESYNC_KEY, JSON.stringify({ at: new Date().toISOString(), why, state: st })); } catch (e) {}
+    }
+    function hasRestorePoint() { try { return !!localStorage.getItem(PRESYNC_KEY); } catch (e) { return false; } }
+    function downloadRestorePoint() {
+      let rp = null;
+      try { rp = JSON.parse(localStorage.getItem(PRESYNC_KEY) || 'null'); } catch (e) {}
+      if (!rp) { showToast('No restore point saved'); return; }
+      downloadFile('restore-point.json', JSON.stringify(Object.assign({}, rp.state, { schemaVersion: SCHEMA_VERSION, app: '4-day-lift', exportedAt: rp.at }), null, 2), 'application/json');
+    }
+    function cloudFail(e) {
+      const msg = (e && (e.message || e.error_description)) || String(e);
+      if (!navigator.onLine || /failed to fetch|network|load failed|fetch failed/i.test(msg)) setCloudStatus('offline');
+      else if (e && (e.code === '42501' || /permission denied/i.test(msg))) setCloudStatus('error', 'permission denied on table app_state (grants or policies need re-checking).');
+      else if (e && (e.code === 'PGRST205' || e.code === '42P01')) setCloudStatus('error', 'table app_state was not found.');
+      else setCloudStatus('error', msg);
+    }
+    function applyCloudState(row) {
+      applyingRemote = true;
+      try { state = normalizeState(row.state); saveState(); } finally { applyingRemote = false; }
+      syncMeta.cloudAt = row.updated_at;
+      syncMeta.dirty = false;
+      saveSyncMeta();
+      cloud.lastOk = new Date().toISOString();
+      rerender();
+      setCloudStatus('synced');
+    }
+    async function cloudPush(uid) {
+      const revAtStart = localRev;
+      const payload = JSON.parse(JSON.stringify(state));
+      payload.schemaVersion = SCHEMA_VERSION; payload.app = CLOUD_APP; payload.savedAt = new Date().toISOString();
+      const now = new Date().toISOString();
+      const res = syncMeta.cloudAt
+        ? await sb.from('app_state').update({ state: payload, updated_at: now }).eq('user_id', uid).eq('app', CLOUD_APP).eq('updated_at', syncMeta.cloudAt).select('updated_at')
+        : await sb.from('app_state').insert({ user_id: uid, app: CLOUD_APP, state: payload, updated_at: now }).select('updated_at');
+      if (res.error) { if (res.error.code === '23505') return 'conflict'; throw res.error; }
+      const row = (res.data || [])[0];
+      if (!row) return 'conflict';
+      syncMeta.cloudAt = row.updated_at;
+      syncMeta.dirty = localRev !== revAtStart; // edits made while uploading stay pending
+      saveSyncMeta();
+      cloud.lastOk = new Date().toISOString();
+      return 'ok';
+    }
+    // mode: 'open' (app start / resume / Sync now, may ask you to choose) or 'push' (after edits, never opens a dialog)
+    async function cloudSync(mode) {
+      if (!sb || !cloud.user) return;
+      if (cloudBusy) { cloudQueued = true; return; }
+      if (!navigator.onLine) { setCloudStatus('offline'); return; }
+      cloudBusy = true;
+      clearTimeout(pushTimer);
+      setCloudStatus('syncing');
+      try {
+        const uid = cloud.user.id;
+        const { data: meta, error } = await sb.from('app_state').select('updated_at').eq('user_id', uid).eq('app', CLOUD_APP).maybeSingle();
+        if (error) throw error;
+        if (!meta) {
+          syncMeta.cloudAt = null;
+          const r = await cloudPush(uid);
+          if (r === 'conflict') { cloudQueued = true; }
+        } else if (syncMeta.cloudAt === meta.updated_at) {
+          if (syncMeta.dirty) {
+            if (localIsEmpty()) {
+              const full = await cloudFetchRow(uid);
+              if (full) applyCloudState(full);
+            } else {
+              const r = await cloudPush(uid);
+              if (r === 'conflict') { cloudQueued = true; }
+            }
+          }
+        } else {
+          const full = await cloudFetchRow(uid);
+          if (full) await cloudReconcile(full, mode);
+        }
+        if (cloud.status === 'syncing') setCloudStatus(syncMeta.dirty ? 'pending' : 'synced');
+        if (syncMeta.dirty && cloud.status !== 'conflict') { clearTimeout(pushTimer); pushTimer = setTimeout(() => cloudSync('push'), CLOUD_PUSH_DELAY_MS); }
+      } catch (e) {
+        cloudFail(e);
+      } finally {
+        cloudBusy = false;
+        if (cloudQueued) { cloudQueued = false; setTimeout(() => cloudSync(mode), 300); }
+      }
+    }
+    async function cloudFetchRow(uid) {
+      const { data, error } = await sb.from('app_state').select('state, updated_at').eq('user_id', uid).eq('app', CLOUD_APP).maybeSingle();
+      if (error) throw error;
+      return data;
+    }
+    async function cloudReconcile(row, mode) {
+      const cloudState = normalizeState(row.state);
+      const phoneChanged = syncMeta.dirty && !localIsEmpty();
+      if (localIsEmpty() || (!phoneChanged && syncMeta.cloudAt)) {
+        saveRestorePoint('phone copy before loading the cloud copy', state);
+        applyCloudState(row);
+        return;
+      }
+      if (JSON.stringify(cloudState) === JSON.stringify(state)) {
+        syncMeta.cloudAt = row.updated_at; syncMeta.dirty = false; saveSyncMeta();
+        cloud.lastOk = new Date().toISOString();
+        return;
+      }
+      setCloudStatus('conflict');
+      if (mode === 'open') showCloudConflict(row);
+    }
+    function showCloudConflict(row) {
+      cloudPendingRow = row;
+      let m = document.getElementById('cloud-modal');
+      if (!m) {
+        m = document.createElement('div');
+        m.id = 'cloud-modal';
+        m.className = 'fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4';
+        document.body.appendChild(m);
+      }
+      const cloudSessions = sessionCount(normalizeState(row.state));
+      m.innerHTML = `
+        <div class="w-full max-w-sm bg-slate-900 border border-slate-700 rounded-2xl p-5 shadow-2xl space-y-4">
+          <div class="space-y-1">
+            <div class="text-3xl">☁️</div>
+            <h2 class="text-lg font-extrabold text-white">Which copy do you want to keep?</h2>
+            <p class="text-xs text-slate-400">This phone and your cloud backup hold different data. The copy you don't pick is saved as a restore point first (Audit tab, Cloud sync, Download restore point).</p>
+          </div>
+          <div class="grid grid-cols-2 gap-2 text-xs">
+            <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-2.5"><div class="font-extrabold text-sky-300">This phone</div><div class="text-slate-300 tnum mt-0.5">${sessionCount(state)} sessions</div></div>
+            <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-2.5"><div class="font-extrabold text-emerald-300">Cloud</div><div class="text-slate-300 tnum mt-0.5">${cloudSessions} sessions</div><div class="text-slate-500 mt-0.5">saved ${escapeHtml(new Date(row.updated_at).toLocaleString())}</div></div>
+          </div>
+          <div class="space-y-2">
+            <button onclick="resolveCloudConflict('phone')" class="tap-pop w-full py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-sm font-extrabold text-slate-950">Keep this phone's copy (replace cloud)</button>
+            <button onclick="resolveCloudConflict('cloud')" class="tap-pop w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-sm font-extrabold text-slate-950">Use the cloud copy (replace this phone)</button>
+            <button onclick="resolveCloudConflict('later')" class="tap-pop w-full py-2 rounded-xl bg-slate-800 border border-slate-700 text-sm font-bold text-slate-200">Decide later</button>
+          </div>
+        </div>`;
+    }
+    async function resolveCloudConflict(choice) {
+      const m = document.getElementById('cloud-modal');
+      if (m) m.remove();
+      const row = cloudPendingRow;
+      cloudPendingRow = null;
+      if (choice === 'later' || !row) return;
+      if (choice === 'cloud') {
+        saveRestorePoint('phone copy before loading the cloud copy', state);
+        applyCloudState(row);
+      } else {
+        saveRestorePoint('cloud copy before it was replaced by the phone copy', normalizeState(row.state));
+        syncMeta.cloudAt = row.updated_at;
+        syncMeta.dirty = true;
+        saveSyncMeta();
+        await cloudSync('open');
+      }
+      if (activeTab === 'audit') renderAudit();
+    }
+    function cloudSyncNow() { if (!cloud.user) { showToast('Sign in first'); return; } cloudSync('open'); }
+    function cloudAdoptUser(user) {
+      if (syncMeta.uid && syncMeta.uid !== user.id) { syncMeta.cloudAt = null; syncMeta.dirty = true; }
+      syncMeta.uid = user.id;
+      saveSyncMeta();
+    }
+    async function cloudSignIn() {
+      if (!sb) return;
+      const email = (document.getElementById('cloud-email') || {}).value || '';
+      const pw = (document.getElementById('cloud-pass') || {}).value || '';
+      if (!email.trim() || !pw) { showToast('Enter your email and password'); return; }
+      setCloudStatus('syncing', 'Signing in…');
+      try {
+        const { data, error } = await sb.auth.signInWithPassword({ email: email.trim(), password: pw });
+        const box = document.getElementById('cloud-pass'); if (box) box.value = '';
+        if (error) { setCloudStatus('error', error.message); return; }
+        cloud.user = data.user;
+        cloudAdoptUser(data.user);
+        if (activeTab === 'audit') renderAudit();
+        await cloudSync('open');
+        if (activeTab === 'audit') renderAudit();
+      } catch (e) { cloudFail(e); }
+    }
+    async function cloudSignOut() {
+      if (!sb) return;
+      clearTimeout(pushTimer);
+      try { await sb.auth.signOut(); } catch (e) {}
+      cloud.user = null;
+      setCloudStatus('signedout');
+      if (activeTab === 'audit') renderAudit();
+      showToast('Signed out. Your data stays on this phone.');
+    }
+    function loadSupabaseLib() {
+      return new Promise(resolve => {
+        const s = document.createElement('script');
+        s.src = SB_LIB_URL; s.integrity = SB_LIB_SRI; s.crossOrigin = 'anonymous';
+        s.onload = () => resolve(true); s.onerror = () => resolve(false);
+        document.head.appendChild(s);
+      });
+    }
+    async function cloudInit() {
+      if (sb) return;
+      if (!(window.supabase && window.supabase.createClient)) {
+        setCloudStatus('off', "Cloud library didn't load (you may be offline). Phone storage still works; it will retry when you are back online.");
+        return;
+      }
+      try {
+        sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
+          auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: 'four_day_lift_sb_auth' }
+        });
+        sb.auth.onAuthStateChange((ev, session) => { cloud.user = session ? session.user : null; });
+        const { data } = await sb.auth.getSession();
+        cloud.user = data && data.session ? data.session.user : null;
+        if (cloud.user) {
+          cloudAdoptUser(cloud.user);
+          setCloudStatus(syncMeta.dirty ? 'pending' : 'synced');
+          cloudSync('open');
+        } else {
+          setCloudStatus('signedout');
+        }
+        if (activeTab === 'audit') renderAudit();
+      } catch (e) { cloudFail(e); }
+    }
+    function cloudCardHtml() {
+      const inputCls = 'set-input w-full text-base bg-slate-950/70 border border-slate-800 rounded-xl px-3 py-2 text-slate-200 placeholder-slate-600';
+      let body = '';
+      if (sb && !cloud.user) {
+        body = `
+          <input id="cloud-email" type="email" inputmode="email" autocomplete="username" autocapitalize="none" placeholder="Email" class="${inputCls}" />
+          <input id="cloud-pass" type="password" autocomplete="current-password" placeholder="Password" onkeydown="if(event.key==='Enter')cloudSignIn()" class="${inputCls}" />
+          <button onclick="cloudSignIn()" class="tap-pop w-full py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-extrabold">Sign in</button>`;
+      } else if (sb && cloud.user) {
+        body = `
+          <div class="grid grid-cols-2 gap-2">
+            <button onclick="cloudSyncNow()" class="tap-pop py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-extrabold">Sync now</button>
+            <button onclick="cloudSignOut()" class="tap-pop py-2 rounded-xl bg-slate-800 border border-slate-700 text-slate-200 text-xs font-bold">Sign out</button>
+          </div>
+          ${hasRestorePoint() ? `<button onclick="downloadRestorePoint()" class="tap-pop w-full py-2 rounded-xl bg-slate-800 border border-slate-700 text-amber-300 text-xs font-bold">Download restore point</button>` : ''}`;
+      }
+      return `
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+          <div>
+            <h2 class="text-base font-extrabold text-white">Cloud sync</h2>
+            <p class="text-xs text-slate-400 mt-0.5">This phone stays the main copy. A synced backup is kept in your Supabase account, readable only when you are signed in.</p>
+          </div>
+          <div id="cloud-status" class="text-xs font-bold text-sky-300">${escapeHtml(cloudStatusText())}</div>
+          ${body}
+        </div>`;
+    }
+    window.addEventListener('online', async () => {
+      if (!sb) {
+        if (!(window.supabase && window.supabase.createClient)) await loadSupabaseLib();
+        cloudInit();
+      } else cloudSync('open');
+    });
+    window.addEventListener('offline', () => { if (cloud.user) setCloudStatus('offline'); });
+    document.addEventListener('visibilitychange', () => {
+      if (!sb || !cloud.user) return;
+      if (document.visibilityState === 'hidden' && syncMeta.dirty) cloudSync('push');
+      if (document.visibilityState === 'visible') cloudSync('open');
+    });
+
     // Boot: open on the day after the last finished one (zero-decision), remembered Location and Length
     (function boot() {
       const next = nextDayId(state.ui.lastDone);
       const viewed = getDay(state.ui.day) && state.ui.day !== state.ui.lastDone ? state.ui.day : null;
       const start = viewed || ((next && getDay(next)) ? next : 'day1');
       switchTab(start);
+      cloudInit();
     })();
   </script>
 </body>

@@ -55,6 +55,7 @@ Not rebuilt from scratch; the code was carried forward and adapted where the rou
 | F38 | P2 | **Warm-up taps start the session timer** | Active / Approved | Ticking a warm-up button auto-starts the session timer like any other entry. |
 | F39 | P3 | **Compact Length buttons** | Active / Approved | Length buttons about 20% shorter vertically; Location buttons unchanged. |
 | F40 | P1 | **Short-version stretch prompts** | Active / Approved | Short length only. Each day has 3 stretches (`day.stretches`): a warm-up stretch button before the first set ("Stretch: name", tap to start a 60 s rest-bar timer), then a prompt row plus toast naming the stretch after circuit 1 and after circuit 2 (on the last Block 1 exercise). Medium and Long show none. Short minutes include +2 for stretching (`STRETCH_MIN`). Stretches: D1 doorway pec, child's pose, wrist/forearm; D2 figure 4, deep squat, step calf; D3 pigeon into thread the needle, hero pose, cobra; D4 forward fold, supine bridge, happy baby. |
+| F41 | P1 | **Cloud sync (Supabase)** | Active / Approved | Optional sign-in on the Audit tab ("Cloud sync" card). Phone stays the working copy; one row per user in `app_state` (RLS, own-rows-only). Debounced push (4 s) after edits, on hide, on reconnect; pull on open and on resume. Optimistic concurrency on `updated_at`; conflicts show a "Keep phone / Use cloud / Decide later" choice, and the replaced copy is kept as a restore point (downloadable). Never pushes an empty phone over a non-empty cloud row. Works offline and with the library blocked. Header subtitle shows sync status. Password never stored; only the publishable key is in the app. Pinned supabase-js 2.119.2 with SRI. localStorage keys: `four_day_lift_v1_sync`, `four_day_lift_v1_restore_point`, `four_day_lift_sb_auth`. |
 
 ### F33 details (verified against the old app's real export schema)
 
@@ -97,3 +98,4 @@ Old schema: `{ logs, prev, history, notes, subs, oneRm, setCounts, subOptions }`
 * **2026-12-31, later**: myo rest 15 s except after the final set; captain's chair leg raise warm-up note removed.
 * **2027-01-01**: F40 short-version stretch prompts added. Home sub change: Day 2 triceps pushdown home = Band triceps kickback (other home exercises unchanged, confirmed via the home-subs form).
 * **2027-01-01**: F37 changed from a note to a real warm-up row.
+* **2027-01-02**: F41 Supabase cloud sync added (tested against a mock client; live sign-in to be confirmed on the phone).
