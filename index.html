@@ -215,12 +215,12 @@
               { id: 'D1B1b', sets: 3, reps: '6–10', rest: 90, gym: B('Neutral-grip pull-up'), home: B('Pull-up (home bar)'), m: { d: ['back'], i: { biceps: 0.5 } } }
             ] },
             { id: 'B2', label: 'Block 2 · Superset', tier: 'medium', slots: [
-              { id: 'D1B2d', sets: 2, reps: '10–15', rest: 45, gym: W('Leg extension'), home: B('Assisted sissy squat'), m: { d: ['quads'], i: {} } },
+              { id: 'D1B2d', sets: 3, reps: '10–15', rest: 45, gym: W('Leg extension'), home: B('Assisted sissy squat'), m: { d: ['quads'], i: {} } },
               { id: 'D1B2c', sets: 2, reps: '12–15', rest: 45, gym: W('Lateral raise'), home: B('Band lateral raise'), m: { d: ['sidedelts'], i: {} } }
             ] },
-            { id: 'B3', label: 'Block 3 · Superset', tier: 'long', slots: [
-              { id: 'D1B3a', sets: 2, reps: '8–12', rest: 45, gym: W('Seated leg curl'), home: B('Single-leg glute bridge'), m: { d: ['hamstrings'], i: {} } },
-              { id: 'D1B3b', sets: 2, reps: '10–15', rest: 60, gym: W('Overhead triceps extension'), home: W('Overhead DB extension'), m: { d: ['triceps'], i: {} } }
+            { id: 'B3', label: 'Block 3 · Myo', tier: 'long', slots: [
+              { id: 'D1B3a', sets: 3, myo: 2, reps: '8–12', rest: 45, gym: W('Seated leg curl'), home: B('Single-leg glute bridge'), m: { d: ['hamstrings'], i: {} } },
+              { id: 'D1B3b', sets: 3, myo: 2, reps: '10–15', rest: 45, gym: W('Overhead triceps extension'), home: W('Overhead DB extension'), m: { d: ['triceps'], i: {} } }
             ] },
             { id: 'E', label: 'Extension · Myo', tier: 'long', ext: true, slots: [
               { id: 'D1E1', sets: 3, myo: 2, reps: '10–15', rest: 45, gym: W('Chest fly (pec deck)'), home: B('Push-up flye on sliders (short range first)'), m: { d: ['chest'], i: {} } },
@@ -230,7 +230,7 @@
         },
         {
           id: 'day2', title: 'Day 2', name: 'Leg & pull day', minPerSet: 1.9, overhead: 3, optionalDay: false,
-          warmup: ['Jump squats + ankle stretch', 'Chin tucks + wall angels', 'Dead hang'],
+          warmup: ['Jump squats', 'Ankle stretch', 'Chin tucks', 'Wall angels', 'Dead hang'],
           stretches: [{ n: "Figure 4", d: "20–30s each side (glutes)" }, { n: "Deep squat hold", d: "30–45s (hips, adductors, ankles)" }, { n: "Step calf stretch", d: "30–45s, both heels off the step" }],
           blocks: [
             { id: 'B1', label: 'Block 1 · Tri-set', tier: 'short', slots: [
@@ -250,6 +250,7 @@
         },
         {
           id: 'day3', title: 'Day 3', name: 'Squat & press day', minPerSet: 1.6, overhead: 3, optionalDay: false,
+          warmup: ['Push-ups', 'Jump squats', 'Chin tucks', 'Wall angels'],
           stretches: [{ n: "Pigeon into thread the needle", d: "~20s pigeon + ~20s thread, each side" }, { n: "Hero pose or kneeling sit-back", d: "30–45s (quads)" }, { n: "Cobra", d: "30s (chest, abs)" }],
           blocks: [
             { id: 'B1', label: 'Block 1 · Superset', tier: 'short', slots: [
@@ -268,6 +269,7 @@
         },
         {
           id: 'day4', title: 'Day 4', name: 'Hinge & row day', minPerSet: 1.5, overhead: 3, optionalDay: false,
+          warmup: ['RDL stretch', 'Cobra', 'Neck stretch', 'Wall angels', 'Cat-cow'],
           stretches: [{ n: "Forward fold", d: "30–45s (hamstrings, lower back)" }, { n: "Supine bridge hold", d: "30s (hip flexors, abs)" }, { n: "Happy baby", d: "30–45s (hips, lower back)" }],
           blocks: [
             { id: 'B1', label: 'Block 1 · Superset', tier: 'short', slots: [

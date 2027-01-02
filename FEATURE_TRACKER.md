@@ -62,6 +62,7 @@ Not rebuilt from scratch; the code was carried forward and adapted where the rou
 | F45 | P1 | **AirPods / Bluetooth beep reliability** | Active / Approved | While a rest timer runs a near-silent noise floor keeps the Bluetooth route awake; longer chime lead-in; interrupted audio contexts are resumed or rebuilt; if Web Audio will not start the chime plays through an `<audio>` WAV fallback. Applies to the rest-end beep, the 3-beep and the Test button. Cannot be verified off-device. |
 | F46 | P1 | **Load units on the kg field** | Active / Approved | Press and hold a load field (or tap its small unit tag) to choose Kilograms, Plates or Band colour (8 colours). Unit is stored per set (`u`), inherited by later sets, kept in history and backups. Plates and bands never feed kg PBs or volume (reps still count). |
 | F47 | P1 | **Form notes under the exercise header** | Active / Approved | Note shows directly beneath the exercise name as small wrapped text (11 px). Tap to edit in a 16 px auto-growing textarea (16 px keeps iOS from zooming). |
+| F48 | P1 | **Warm-ups per day + Day 1 myo block (Draft 6)** | Active / Approved | Warm-up lists: Day 1 unchanged; Day 2 Jump squats, Ankle stretch, Chin tucks, Wall angels, Dead hang; Day 3 Push-ups, Jump squats, Chin tucks, Wall angels; Day 4 RDL stretch, Cobra, Neck stretch, Wall angels, Cat-cow. Day 1 Block 3 (seated leg curl, overhead triceps extension) is now Myo, 1 act + 2 myo each, 15 s between myo sets and 45 s after the last. Leg extension 2 to 3 sets (quads now 8, target met). Week total 57.5. F44 per-day checklist updated (Day 2 is now five separate items, no '+'). |
 
 ### F33 details (verified against the old app's real export schema)
 
@@ -107,3 +108,4 @@ Old schema: `{ logs, prev, history, notes, subs, oneRm, setCounts, subOptions }`
 * **2027-01-02**: F41 Supabase cloud sync added (tested against a mock client; live sign-in to be confirmed on the phone).
 * **2027-01-02**: F42 keepalive workflow added (no change to index.html).
 * **2027-01-02, later**: F43–F47 (Day 2 edits, per-day warm-up, beep reliability, load units, notes under header). Weekly totals now 56.5: back 9 and quads 7 are 1 under target.
+* **2027-01-02, evening**: F48 Draft 6 (warm-ups per day, Day 1 Block 3 myo, leg extension 3 sets). Tested against the live cloud data; snapshot taken in Supabase before push.
