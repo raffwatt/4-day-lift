@@ -1,0 +1,23 @@
+# Keeps the free Supabase project from pausing after 7 days of inactivity.
+# Calls a harmless database function (public.keepalive) every 3 days.
+# Uses only the PUBLISHABLE key, which is already public in index.html. No secrets needed.
+name: Supabase keepalive
+on:
+  schedule:
+    - cron: '17 3 */3 * *'   # 03:17 UTC every 3rd day of the month
+  workflow_dispatch:          # lets you run it by hand from the Actions tab
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping database
+        env:
+          SUPABASE_URL: https://njywudbktpwogzhevyrd.supabase.co
+          SUPABASE_KEY: sb_publishable_laus59DxLee9pyqGfq7P_g_tsXN_ePM
+        run: |
+          code=$(curl -sS -o out.json -w '%{http_code}' --retry 3 --retry-delay 10 \
+            -X POST "$SUPABASE_URL/rest/v1/rpc/keepalive" \
+            -H "apikey: $SUPABASE_KEY" -H "Content-Type: application/json" -d '{}')
+          echo "HTTP $code"; cat out.json; echo
+          # A non-2xx result fails the run, and GitHub emails you about failed runs.
+          [ "$code" -ge 200 ] && [ "$code" -lt 300 ]
