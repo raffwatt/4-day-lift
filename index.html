@@ -196,6 +196,7 @@
     //   slot   : { id, sets, reps, rest (s), gym:{name,mode}, home:{name,mode}, m:{d:[direct muscles], i:{muscle:weight}} }
     //            + optional: warm:true (1 uncounted warm-up set first), myo:N (set 1 = activation, N myo mini-sets; counts 1 + 0.5 x N).
     //   mode   : 'w' = weighted (kg + reps), 'bw' = bodyweight-first (reps primary, optional load / band).
+    //   day.warmup (optional): this day's own warm-up checklist; days without it use WARMUP_ITEMS.
     //   day.stretches: 3 yoga/stretch prompts, Short length only: [0] warm-up before the first set, [1] after circuit 1, [2] after circuit 2.
     //   minPerSet/overhead drive the minutes shown on the Length buttons (computed, not hard-coded).
     //   Rest times are user-confirmed (Draft 4). IDs are unique; the badge letter is derived from position.
@@ -229,20 +230,21 @@
         },
         {
           id: 'day2', title: 'Day 2', name: 'Leg & pull day', minPerSet: 1.9, overhead: 3, optionalDay: false,
+          warmup: ['Jump squats + ankle stretch', 'Chin tucks + wall angels', 'Dead hang'],
           stretches: [{ n: "Figure 4", d: "20–30s each side (glutes)" }, { n: "Deep squat hold", d: "30–45s (hips, adductors, ankles)" }, { n: "Step calf stretch", d: "30–45s, both heels off the step" }],
           blocks: [
             { id: 'B1', label: 'Block 1 · Tri-set', tier: 'short', slots: [
-              { id: 'D2B1c', sets: 3, reps: '8–12', rest: 60, warm: true, gym: W('Leg press'), home: W('Heels-elevated goblet squat'), m: { d: ['quads'], i: {} } },
+              { id: 'D2B1c', sets: 2, reps: '8–12', rest: 60, warm: true, gym: W('Leg press'), home: W('Heels-elevated goblet squat'), m: { d: ['quads'], i: {} } },
               { id: 'D2B1d', sets: 2, reps: '10–15', rest: 45, gym: W('Calf raise on leg press'), home: B('Single-leg calf raise (step)'), m: { d: ['calves'], i: {} } },
-              { id: 'D2B1e', sets: 3, reps: '6–10', rest: 45, gym: B('Chin-up'), home: B('Chin-up'), m: { d: ['back'], i: { biceps: 0.5 } } }
+              { id: 'D2B1e', sets: 2, reps: '6–10', rest: 45, gym: B('Chin-up'), home: B('Chin-up'), m: { d: ['back'], i: { biceps: 0.5 } } }
             ] },
             { id: 'B2', label: 'Block 2 · Superset', tier: 'medium', slots: [
               { id: 'D2B2c', sets: 2, reps: '10–15', rest: 45, gym: W('Triceps pushdown'), home: B('Band triceps kickback'), m: { d: ['triceps'], i: {} } },
-              { id: 'D2B2d', sets: 2, reps: '10–12', rest: 45, gym: W('Cable curl'), home: W('DB curl'), m: { d: ['biceps'], i: {} } }
+              { id: 'D2B2d', sets: 2, reps: '10–12', rest: 60, gym: W('Cable curl'), home: W('DB curl'), m: { d: ['biceps'], i: {} } }
             ] },
             { id: 'E', label: 'Extension · Myo', tier: 'long', ext: true, slots: [
-              { id: 'D2E1', sets: 3, myo: 2, reps: '10–15', rest: 45, gym: W('Seated leg curl'), home: B('Single-leg glute bridge'), m: { d: ['hamstrings'], i: {} } },
-              { id: 'D2E2', sets: 3, myo: 2, reps: '12–15', rest: 45, gym: W('Rear delt fly'), home: B('Band pull-apart'), m: { d: ['reardelts'], i: {} } }
+              { id: 'D2E2', sets: 3, myo: 2, reps: '12–15', rest: 45, gym: W('Face pulls'), home: B('Band pull-apart'), m: { d: ['reardelts'], i: {} } },
+              { id: 'D2E1', sets: 3, myo: 2, reps: '10–15', rest: 45, gym: W('Seated leg curl'), home: B('Single-leg glute bridge'), m: { d: ['hamstrings'], i: {} } }
             ] }
           ]
         },
@@ -445,7 +447,11 @@
       const last = lastSession(exKeyFor(slot, loc));
       while (arr.length < minLen) {
         const ls = last && last.sets && last.sets[arr.length];
-        arr.push({ kg: ls && ls.kg != null ? String(ls.kg) : '', reps: ls && ls.reps != null ? String(ls.reps) : '', done: false });
+        const prevRow = arr.length ? arr[arr.length - 1] : null;
+        const u = prevRow ? prevRow.u : (ls && ls.u);
+        const row = { kg: ls && ls.kg != null && !(prevRow && prevRow.u !== (ls && ls.u)) ? String(ls.kg) : '', reps: ls && ls.reps != null ? String(ls.reps) : '', done: false };
+        if (u) row.u = u;
+        arr.push(row);
       }
       return arr;
     }
@@ -528,6 +534,7 @@
       if (document.visibilityState === 'visible' && (wakeLockDesired || sessionRunning)) {
         requestWakeLock(true);
       }
+      if (document.visibilityState === 'visible') { try { unlockAudio(); if (restEndMs) startRouteKeepAlive(); } catch (e) {} }
     });
 
     // ---------- audio (carried over from the 3-Day app) ----------
@@ -535,7 +542,10 @@
     function getAudioCtx() {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (!AudioCtx) return null;
-      if (!audioCtx) audioCtx = new AudioCtx();
+      if (!audioCtx || audioCtx.state === 'closed') {
+        audioCtx = new AudioCtx();
+        try { audioCtx.onstatechange = () => { if (audioCtx && audioCtx.state !== 'running' && document.visibilityState === 'visible') { try { audioCtx.resume(); } catch (e) {} } }; } catch (e) {}
+      }
       return audioCtx;
     }
     function unlockAudio() {
@@ -549,7 +559,7 @@
     });
 
     const CHIME_VOLUME = 0.5;
-    const CHIME_LEAD_IN_SEC = 0.18;
+    const CHIME_LEAD_IN_SEC = 0.28; // Bluetooth earbuds (AirPods) swallow the first fraction of a second after idle, so the chime waits for the route to wake
     const DUCK_OTHER_AUDIO = true;
 
     function setAudioSessionType(type) {
@@ -562,17 +572,65 @@
       let ctx = getAudioCtx();
       if (!ctx) return null;
       if (ctx.state !== 'running') {
-        try { await withTimeout(ctx.resume(), 400); } catch (e) {}
+        try { await withTimeout(ctx.resume(), 700); } catch (e) {}
       }
       if (ctx.state !== 'running') {
+        // an interrupted or stuck context (common after AirPods reconnect or a call): build a fresh one
+        stopRouteKeepAlive();
         try { ctx.close(); } catch (e) {}
         audioCtx = null;
         ctx = getAudioCtx();
         if (ctx) {
-          try { await withTimeout(ctx.resume(), 400); } catch (e) {}
+          try { await withTimeout(ctx.resume(), 700); } catch (e) {}
         }
       }
       return ctx;
+    }
+    // Keeps the Bluetooth audio route awake while a rest timer runs: a looping, inaudible noise floor (about -56 dB),
+    // so the chime is not clipped when the earbuds have dropped into idle. Stopped when the rest ends or is skipped.
+    let keepAliveNode = null;
+    async function startRouteKeepAlive() {
+      try {
+        if (keepAliveNode) return;
+        const ctx = await ensureAudioRunning();
+        if (!ctx || keepAliveNode || !restEndMs) return;
+        const len = ctx.sampleRate;
+        const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+        const d = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * 0.0016;
+        const src = ctx.createBufferSource();
+        src.buffer = buf; src.loop = true;
+        src.connect(ctx.destination);
+        src.start();
+        keepAliveNode = src;
+      } catch (e) {}
+    }
+    function stopRouteKeepAlive() {
+      if (!keepAliveNode) return;
+      try { keepAliveNode.stop(); keepAliveNode.disconnect(); } catch (e) {}
+      keepAliveNode = null;
+    }
+    // Fallback when Web Audio will not start: the same chime as a tiny WAV played by an <audio> element.
+    function chimeWavUrl(times) {
+      const rate = 22050, lead = 0.25, dur = lead + times * 0.32 + 0.1, n = Math.floor(rate * dur);
+      const pcm = new Int16Array(n);
+      for (let k = 0; k < times; k++) {
+        const st = Math.floor((lead + k * 0.32) * rate), ln = Math.floor(0.3 * rate);
+        for (let i = 0; i < ln && st + i < n; i++) {
+          const t = i / rate, env = Math.min(1, t / 0.015) * Math.exp(-t * 12);
+          pcm[st + i] = Math.round(Math.sin(2 * Math.PI * 880 * t) * env * 0.6 * 32767);
+        }
+      }
+      const b = new ArrayBuffer(44 + n * 2), v = new DataView(b);
+      const w = (o, str) => { for (let i = 0; i < str.length; i++) v.setUint8(o + i, str.charCodeAt(i)); };
+      w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true);
+      v.setUint16(22, 1, true); v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+      w(36, 'data'); v.setUint32(40, n * 2, true);
+      for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, pcm[i], true);
+      return URL.createObjectURL(new Blob([b], { type: 'audio/wav' }));
+    }
+    function playChimeFallback(times) {
+      try { const a = new Audio(chimeWavUrl(times)); a.volume = 1; const p = a.play(); if (p && p.catch) p.catch(() => {}); return true; } catch (e) { return false; }
     }
     let audioDuckTimer = null;
     async function playChime(times = 1) {
@@ -588,7 +646,7 @@
           const warm = ctx.createOscillator();
           const warmGain = ctx.createGain();
           warm.frequency.setValueAtTime(150, t0);
-          warmGain.gain.setValueAtTime(0.006, t0);
+          warmGain.gain.setValueAtTime(0.012, t0);
           warm.connect(warmGain);
           warmGain.connect(ctx.destination);
           warm.start(t0);
@@ -608,13 +666,18 @@
             osc.stop(start + 0.3);
           }
           totalSec = CHIME_LEAD_IN_SEC + times * 0.32 + 0.1;
+          if (ctx.state !== 'running') playChimeFallback(times);
+        } else {
+          playChimeFallback(times);
         }
         if (DUCK_OTHER_AUDIO) {
           audioDuckTimer = setTimeout(() => setAudioSessionType('ambient'), Math.ceil(totalSec * 1000) + 350);
         }
       } catch (e) {
         if (DUCK_OTHER_AUDIO) setAudioSessionType('ambient');
+        playChimeFallback(times);
       }
+      setTimeout(() => { if (!restEndMs) stopRouteKeepAlive(); }, Math.ceil((times * 0.32 + 0.6) * 1000));
       if (navigator.vibrate) {
         navigator.vibrate(times > 1 ? [200, 100, 200, 100, 250] : [180, 80, 180]);
       }
@@ -674,6 +737,7 @@
     }
     function startRestTimer(seconds) {
       restEndMs = Date.now() + seconds * 1000;
+      startRouteKeepAlive();
       document.getElementById('rest-bar').classList.remove('hidden');
       const pill = document.getElementById('header-rest-pill');
       pill.classList.remove('hidden');
@@ -687,8 +751,9 @@
       restEndMs += delta * 1000;
       updateRestUI();
     }
-    function stopRestTimer() {
+    function stopRestTimer(keepRoute) {
       restEndMs = null;
+      if (!keepRoute) stopRouteKeepAlive();
       if (restInterval) {
         clearInterval(restInterval);
         restInterval = null;
@@ -713,7 +778,7 @@
       if (!restEndMs) return;
       const remaining = (restEndMs - Date.now()) / 1000;
       if (remaining <= 0) {
-        stopRestTimer();
+        stopRestTimer(true);
         playChime(1);
         triggerScreenFlash('bg-sky-400');
         return;
@@ -933,6 +998,32 @@
         stopRestTimer();
       }
     }
+    // Form notes sit directly under the exercise name so they are read every time. Shown as small wrapped text;
+    // tapping opens a 16px textarea (anything smaller makes iOS zoom the page) that grows with the text.
+    function noteBoxHtml(slotId, k, mode) {
+      const txt = state.notes[k] || '';
+      if (txt.trim()) return `<div onclick="editNote('${slotId}')" class="cursor-text whitespace-pre-wrap break-words text-[11px] leading-snug font-semibold text-amber-200 bg-amber-500/10 border-l-2 border-amber-400 rounded px-2.5 py-1.5">${escapeHtml(txt)}</div>`;
+      return `<button onclick="editNote('${slotId}')" class="tap-pop text-[11px] font-bold text-slate-500">+ ${mode === 'bw' ? 'Tempo / form note' : 'Form note'}</button>`;
+    }
+    function autosizeNote(el) { el.style.height = 'auto'; el.style.height = el.scrollHeight + 'px'; }
+    function editNote(slotId) {
+      const f = findSlot(slotId);
+      const box = document.getElementById('nb-' + slotId);
+      if (!f || !box) return;
+      const k = exKeyFor(f.slot, currentLoc());
+      box.innerHTML = `<textarea id="note-edit-${slotId}" rows="1" oninput="updateNote('${escapeHtml(k)}', this.value); autosizeNote(this)" onblur="endNoteEdit('${slotId}')" placeholder="Form notes" class="set-input block w-full resize-none overflow-hidden text-base leading-snug bg-slate-800 border border-slate-700 rounded-lg px-3 py-1.5 text-white placeholder-slate-500">${escapeHtml(state.notes[k] || '')}</textarea>`;
+      const ta = document.getElementById('note-edit-' + slotId);
+      autosizeNote(ta);
+      ta.focus();
+      ta.setSelectionRange(ta.value.length, ta.value.length);
+    }
+    function endNoteEdit(slotId) {
+      const f = findSlot(slotId);
+      const box = document.getElementById('nb-' + slotId);
+      if (!f || !box) return;
+      const k = exKeyFor(f.slot, currentLoc());
+      box.innerHTML = noteBoxHtml(slotId, k, getMode(f.slot, currentLoc()));
+    }
     function updateNote(k, value) {
       if (value && value.trim()) state.notes[k] = value; else delete state.notes[k];
       autoStartSessionTimer();
@@ -942,8 +1033,12 @@
       if (value && value.trim()) state.dayNotes[dayId] = value; else delete state.dayNotes[dayId];
       saveState();
     }
+    let warmOpen = false; // keeps the checklist open across re-renders (tapping an item must not collapse it)
+    function warmItems(day) { return (day && day.warmup) || WARMUP_ITEMS; }
+    function warmKeyFor(day, i) { return day && day.warmup ? day.id + ':' + i : String(i); }
+    function warmDoneCount(day) { return warmItems(day).filter((_, i) => state.warm[warmKeyFor(day, i)]).length; }
     function toggleWarm(i) {
-      const k = String(i);
+      const k = warmKeyFor(getDay(activeTab), i);
       if (state.warm[k]) delete state.warm[k]; else state.warm[k] = true;
       autoStartSessionTimer();
       saveState();
@@ -1137,13 +1232,97 @@
       rerender();
     }
 
+    // ---------- load units: kg (default), plates, resistance band colour ----------
+    const BAND_COLOURS = [['Yellow', '#facc15'], ['Red', '#ef4444'], ['Black', '#1e293b'], ['Purple', '#a855f7'], ['Green', '#22c55e'], ['Blue', '#3b82f6'], ['Orange', '#fb923c'], ['Grey', '#94a3b8']];
+    function unitLabel(u, v) {
+      if (u === 'band') return `${v} band`;
+      if (u === 'plates') return `${v} ${String(v) === '1' ? 'plate' : 'plates'}`;
+      return `${v} kg`;
+    }
+    let unitPick = null; // { slotId, idx, step }
+    function openUnitPicker(slotId, idx) {
+      unitPick = { slotId, idx, step: 'unit' };
+      renderUnitPicker();
+    }
+    function closeUnitPicker() {
+      unitPick = null;
+      const m = document.getElementById('unit-modal');
+      if (m) m.remove();
+    }
+    function renderUnitPicker() {
+      if (!unitPick) return;
+      const f = findSlot(unitPick.slotId);
+      if (!f) { closeUnitPicker(); return; }
+      const cur = (getLog(f.slot, currentLoc(), unitPick.idx + 1)[unitPick.idx] || {}).u || 'kg';
+      let m = document.getElementById('unit-modal');
+      if (!m) {
+        m = document.createElement('div');
+        m.id = 'unit-modal';
+        m.className = 'fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-4';
+        m.onclick = e => { if (e.target === m) closeUnitPicker(); };
+        document.body.appendChild(m);
+      }
+      const opt = (u, label, sub) => `<button onclick="setUnit('${u}')" class="tap-pop w-full text-left px-3 py-2.5 rounded-xl border ${cur === u ? 'bg-sky-500/20 border-sky-500/50 text-sky-200' : 'bg-slate-800 border-slate-700 text-slate-200'}"><span class="text-sm font-extrabold">${label}</span><span class="block text-[11px] text-slate-400">${sub}</span></button>`;
+      const body = unitPick.step === 'band'
+        ? `<div class="grid grid-cols-4 gap-2">${BAND_COLOURS.map(([n, c]) => `<button onclick="pickBand('${n}')" class="tap-pop py-2 rounded-xl bg-slate-800 border border-slate-700 text-[11px] font-bold text-slate-200 flex flex-col items-center gap-1"><span class="w-6 h-6 rounded-full border border-slate-500" style="background:${c}"></span>${n}</button>`).join('')}</div>`
+        : `<div class="space-y-2">${opt('kg', 'Kilograms', 'Normal weight, counts toward PBs and volume')}${opt('plates', 'Plates', 'Number of plates on the stack or bar, not counted as kg')}${opt('band', 'Band colour', 'Resistance band, pick the colour')}</div>`;
+      m.innerHTML = `<div class="w-full max-w-sm bg-slate-900 border border-slate-700 rounded-2xl p-4 shadow-2xl space-y-3">
+        <div class="flex items-center justify-between"><h2 class="text-base font-extrabold text-white">${unitPick.step === 'band' ? 'Band colour' : 'Load unit'}</h2><button onclick="closeUnitPicker()" class="tap-pop px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-700 text-xs font-bold text-slate-300">Close</button></div>
+        ${body}</div>`;
+    }
+    // A unit change applies to this set and every set below it that is not done yet; 'kg' is stored as no unit at all.
+    function applyUnit(u, value) {
+      const f = findSlot(unitPick.slotId);
+      if (!f) return;
+      const loc = currentLoc();
+      const arr = getLog(f.slot, loc, visibleSetCount(f.slot, loc, currentLength(activeTab)));
+      arr.forEach((row, i) => {
+        if (i < unitPick.idx || (i > unitPick.idx && row.done)) return;
+        const before = row.u || 'kg';
+        if (u === 'kg') delete row.u; else row.u = u;
+        if (u === 'band') row.kg = i === unitPick.idx ? value : (before === 'band' ? row.kg : '');
+        else if (before === 'band') row.kg = '';
+      });
+      saveState();
+      closeUnitPicker();
+      rerender();
+    }
+    function setUnit(u) {
+      if (!unitPick) return;
+      if (u === 'band') { unitPick.step = 'band'; renderUnitPicker(); return; }
+      applyUnit(u);
+    }
+    function pickBand(colour) { if (unitPick) applyUnit('band', colour); }
+    // Press and hold a load field (or tap its little unit tag) to change unit.
+    (function setupLongPress() {
+      let timer = null, sx = 0, sy = 0, fired = false;
+      const cancel = () => { clearTimeout(timer); timer = null; };
+      document.addEventListener('pointerdown', e => {
+        const el = e.target.closest && e.target.closest('.kg-field');
+        fired = false;
+        if (!el) return;
+        sx = e.clientX; sy = e.clientY;
+        timer = setTimeout(() => {
+          fired = true;
+          try { document.activeElement && document.activeElement.blur(); } catch (err) {}
+          if (navigator.vibrate) navigator.vibrate(20);
+          openUnitPicker(el.dataset.slot, parseInt(el.dataset.idx, 10));
+        }, 500);
+      });
+      document.addEventListener('pointermove', e => { if (timer && Math.hypot(e.clientX - sx, e.clientY - sy) > 10) cancel(); });
+      ['pointerup', 'pointercancel', 'scroll'].forEach(t => document.addEventListener(t, cancel, true));
+      document.addEventListener('contextmenu', e => { if (e.target.closest && e.target.closest('.kg-field')) e.preventDefault(); });
+      document.addEventListener('click', e => { if (fired) { fired = false; e.preventDefault(); e.stopPropagation(); } }, true);
+    })();
+
     // ---------- history modal ----------
     function describeSets(sets, mode) {
       return (sets || []).map(s => {
         const kg = s.kg !== '' && s.kg != null ? s.kg : '';
         const reps = s.reps !== '' && s.reps != null ? s.reps : '–';
-        if (mode === 'bw') return kg ? `${reps} reps (+${kg})` : `${reps} reps`;
-        return `${kg || '–'} kg × ${reps}`;
+        const lab = unitLabel(s.u, kg);
+        if (mode === 'bw') return kg ? `${reps} reps (+${lab})` : `${reps} reps`;
+        return `${kg ? lab : '– kg'} × ${reps}`;
       }).join(' • ');
     }
     function pbLine(k, mode) {
@@ -1219,10 +1398,10 @@
               ${TIERS.map(t => segBtn(len === t, `setLength('${t}')`, `${TIER_LABEL[t]}<span class="block text-[10px] leading-[12px] font-semibold opacity-80 tnum">~${estMinutes(day, t)} min</span>`, true)).join('')}
             </div>
           </div>
-          <details class="rounded-xl bg-slate-950/50 border border-slate-800 px-3 py-2">
-            <summary class="text-xs font-bold text-slate-300 cursor-pointer">Warm-up checklist <span class="text-slate-500 tnum">${Object.keys(state.warm).length}/${WARMUP_ITEMS.length}</span></summary>
+          <details ${warmOpen ? 'open' : ''} ontoggle="warmOpen = this.open" class="rounded-xl bg-slate-950/50 border border-slate-800 px-3 py-2">
+            <summary class="text-xs font-bold text-slate-300 cursor-pointer">Warm-up checklist <span class="text-slate-500 tnum">${warmDoneCount(day)}/${warmItems(day).length}</span></summary>
             <div class="mt-2 grid grid-cols-2 gap-1.5">
-              ${WARMUP_ITEMS.map((w, i) => `<button onclick="toggleWarm(${i})" class="tap-pop text-left px-2.5 py-1.5 rounded-lg text-xs font-bold border ${state.warm[String(i)] ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-200' : 'bg-slate-800 border-slate-700 text-slate-300'}">${state.warm[String(i)] ? '✓ ' : ''}${escapeHtml(w)}</button>`).join('')}
+              ${warmItems(day).map((w, i) => `<button onclick="toggleWarm(${i})" class="tap-pop text-left px-2.5 py-1.5 rounded-lg text-xs font-bold border ${state.warm[warmKeyFor(day, i)] ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-200' : 'bg-slate-800 border-slate-700 text-slate-300'}">${state.warm[warmKeyFor(day, i)] ? '✓ ' : ''}${escapeHtml(w)}</button>`).join('')}
             </div>
           </details>
         </div>
@@ -1294,9 +1473,14 @@
         const repPh = guide ? guide.reps : 'reps';
         const guideCls = guide && !s.kg ? 'placeholder-amber-400/80 italic' : 'placeholder-slate-500';
         const doneCls = s.done ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 border border-slate-700 text-sky-300';
-        const kgInput = mode === 'bw'
-          ? `<input type="text" inputmode="decimal" value="${escapeHtml(s.kg)}" placeholder="${kgPh}" oninput="updateSetField('${slot.id}', ${i}, 'kg', this.value)" class="set-input w-full text-base tnum bg-slate-800 border border-slate-700 rounded-lg px-2 py-1.5 text-white placeholder-slate-500" />`
-          : `<input type="number" step="any" inputmode="decimal" value="${escapeHtml(s.kg)}" placeholder="${kgPh}" oninput="updateSetField('${slot.id}', ${i}, 'kg', this.value)" class="set-input w-full text-base tnum bg-slate-800 border border-slate-700 rounded-lg px-2 py-1.5 text-white ${guideCls}" />`;
+        const u = s.u || '';
+        const fld = `data-slot="${slot.id}" data-idx="${i}"`;
+        const tag = `<button onclick="openUnitPicker('${slot.id}', ${i})" tabindex="-1" class="absolute right-1 top-1/2 -translate-y-1/2 px-1 rounded text-[9px] font-extrabold ${u ? 'text-amber-300' : 'text-slate-500'}">${u === 'band' ? 'band' : u === 'plates' ? 'pl' : 'kg'}</button>`;
+        const kgInput = u === 'band'
+          ? `<div class="relative"><input type="text" readonly inputmode="none" ${fld} value="${escapeHtml(s.kg)}" placeholder="colour" onclick="openUnitPicker('${slot.id}', ${i})" class="kg-field set-input w-full text-base bg-slate-800 border border-amber-500/40 rounded-lg pl-2 pr-8 py-1.5 text-white placeholder-slate-500" />${tag}</div>`
+          : mode === 'bw' || u === 'plates'
+          ? `<div class="relative"><input type="text" inputmode="decimal" ${fld} value="${escapeHtml(s.kg)}" placeholder="${u ? 'plates' : kgPh}" oninput="updateSetField('${slot.id}', ${i}, 'kg', this.value)" class="kg-field set-input w-full text-base tnum bg-slate-800 border ${u ? 'border-amber-500/40' : 'border-slate-700'} rounded-lg pl-2 pr-7 py-1.5 text-white placeholder-slate-500" />${tag}</div>`
+          : `<div class="relative"><input type="number" step="any" inputmode="decimal" ${fld} value="${escapeHtml(s.kg)}" placeholder="${kgPh}" oninput="updateSetField('${slot.id}', ${i}, 'kg', this.value)" class="kg-field set-input w-full text-base tnum bg-slate-800 border border-slate-700 rounded-lg pl-2 pr-7 py-1.5 text-white ${guideCls}" />${tag}</div>`;
         const repsInput = `<input type="number" step="any" inputmode="numeric" value="${escapeHtml(s.reps)}" placeholder="${repPh}" oninput="updateSetField('${slot.id}', ${i}, 'reps', this.value)" class="set-input w-full text-base tnum bg-slate-800 border border-slate-700 rounded-lg px-2 py-1.5 text-white ${guide && !s.reps ? 'placeholder-amber-400/80 italic' : 'placeholder-slate-500'}" />`;
         const stretchRow = (() => {
           const fsl = findSlot(slot.id);
@@ -1321,6 +1505,7 @@
             </div>
             <button onclick="openSubModal('${slot.id}')" class="tap-pop shrink-0 px-2.5 py-1 rounded-lg text-[11px] font-bold border ${subbed ? 'bg-amber-500/20 border-amber-500/40 text-amber-300' : 'bg-slate-800 border-slate-700 text-slate-300'}">Sub</button>
           </div>
+          <div id="nb-${slot.id}">${noteBoxHtml(slot.id, k, mode)}</div>
           <div class="text-[11px] text-slate-400 tnum">${slot.myo ? '1 act + ' + slot.myo + ' myo' : slot.sets} × ${escapeHtml(slot.reps)} • rest ${slot.myo ? MYO_REST + 's between myo sets, ' : ''}${slot.rest || 60}s${slot.myo ? ' after last' : ''}${mode === 'bw' ? ' • reps first, load optional' : ''}${slot.note ? ' • ' + escapeHtml(slot.note) : ''}</div>
           ${slot.myo ? `<div class="text-[11px] font-bold text-violet-300 bg-violet-500/10 border border-violet-500/30 rounded-lg px-2.5 py-1.5">Myo: 1 activation set, then ${slot.myo} short rest-pause mini-set${slot.myo === 1 ? '' : 's'}.</div>` : ''}
           ${slot.reminder ? `<div class="text-[11px] font-bold text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-lg px-2.5 py-1.5">${escapeHtml(slot.reminder)}</div>` : ''}
@@ -1330,7 +1515,6 @@
             <button onclick="addSet('${slot.id}')" class="tap-pop ${extra > 0 ? 'col-span-5' : 'col-span-6'} py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-xs font-bold text-slate-300">+ Set</button>
             ${extra > 0 ? `<button onclick="removeLastExtraSet('${slot.id}')" class="tap-pop py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-xs font-bold text-rose-300">−</button>` : ''}
           </div>
-          <input type="text" value="${escapeHtml(state.notes[k] || '')}" oninput="updateNote('${escapeHtml(k)}', this.value)" placeholder="${mode === 'bw' ? 'Tempo / form notes' : 'Form notes'}" class="set-input w-full text-base bg-slate-800 border border-slate-700 rounded-lg px-3 py-1.5 text-white placeholder-slate-500" />
         </div>`;
     }
 
@@ -1351,7 +1535,7 @@
       const atLoad = {};
       (state.history[k] || []).forEach(h => (h.sets || []).forEach(s => {
         const reps = parseFloat(s.reps) || 0;
-        const load = String(parseFloat(s.kg) || 0);
+        const load = s.u ? '0' : String(parseFloat(s.kg) || 0);
         best = Math.max(best, reps);
         atLoad[load] = Math.max(atLoad[load] || 0, reps);
       }));
@@ -1385,13 +1569,13 @@
           const logged = [];
           doneSets.forEach(s => {
             totalSets++;
-            const kg = parseFloat(s.kg) || 0;
+            const kg = s.u ? 0 : (parseFloat(s.kg) || 0); // band colours and plate counts are not kilograms: never feed PBs or volume
             const reps = parseFloat(s.reps) || 0;
             if (kg > maxKg || (kg === maxKg && reps > pbReps)) { maxKg = kg; pbReps = reps; }
             vol += kg * reps;
             repsTotal += reps;
             bestReps = Math.max(bestReps, reps);
-            logged.push({ kg: s.kg || '', reps: s.reps || '' });
+            logged.push(s.u ? { kg: s.kg || '', reps: s.reps || '', u: s.u } : { kg: s.kg || '', reps: s.reps || '' });
             if (mode === 'bw') {
               const lk = String(kg);
               const old = (prev.bestRepsAtLoad || {})[lk] || 0;
@@ -1422,7 +1606,7 @@
           if (Array.isArray(state.logs[wk])) state.logs[wk] = state.logs[wk].map(s => ({ kg: s && s.kg ? s.kg : '', reps: s && s.reps ? s.reps : '', done: false }));
           const key = slotKey(slot, loc);
           if (Array.isArray(state.logs[key])) {
-            state.logs[key] = state.logs[key].map(s => ({ kg: s && s.kg ? s.kg : '', reps: s && s.reps ? s.reps : '', done: false }));
+            state.logs[key] = state.logs[key].map(s => Object.assign({ kg: s && s.kg ? s.kg : '', reps: s && s.reps ? s.reps : '', done: false }, s && s.u ? { u: s.u } : {}));
           }
         });
       });
